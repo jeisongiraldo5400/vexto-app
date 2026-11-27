@@ -42,6 +42,18 @@ export default function AppGroupLayout() {
     <Stack key={empresaId} screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen
+        name="inventario/index"
+        options={{ headerShown: true, title: "Inventario" }}
+      />
+      <Stack.Screen
+        name="inventario/movimiento"
+        options={{ headerShown: true, title: "Movimiento de inventario" }}
+      />
+      <Stack.Screen
+        name="inventario/historial"
+        options={{ headerShown: true, title: "Historial de movimientos" }}
+      />
+      <Stack.Screen
         name="reparacion/nueva"
         options={{ headerShown: true, title: "Recibir equipo" }}
       />
@@ -84,6 +96,14 @@ export default function AppGroupLayout() {
       <Stack.Screen
         name="creditos/[id]"
         options={{ headerShown: true, title: "Crédito" }}
+      />
+      <Stack.Screen
+        name="ventas/index"
+        options={{ headerShown: true, title: "Historial de ventas" }}
+      />
+      <Stack.Screen
+        name="ventas/[id]"
+        options={{ headerShown: true, title: "Venta" }}
       />
       <Stack.Screen
         name="pagos/index"

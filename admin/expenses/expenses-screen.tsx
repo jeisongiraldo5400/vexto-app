@@ -3,10 +3,7 @@ import { useAuthStore } from "@/admin/auth/store/auth-store";
 import { ChoiceField } from "@/admin/repairs/choice-field";
 import { apiFetch } from "@/core/http/api";
 import { MontoInput } from "@/components/ui/monto-input";
-import {
-  newIdempotencyIntent,
-  postIdempotent,
-} from "@/core/http/idempotent";
+import { newIdempotencyIntent, postIdempotent } from "@/core/http/idempotent";
 import { formatCurrency } from "@/core/format";
 import { canAccess } from "@/core/permissions";
 import { toLocalYmd } from "@/core/utils/date";
@@ -35,6 +32,34 @@ type Expense = {
   metodoPagoId?: string;
   observaciones?: string;
 };
+/** Botón del formulario de gastos (componente real: sus `onPress` son manejadores de evento). */
+function BotonGasto({
+  label,
+  onPress,
+  disabled,
+  color,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled: boolean;
+  color: string;
+}) {
+  return (
+    <Pressable
+      disabled={disabled}
+      onPress={onPress}
+      style={{
+        padding: 14,
+        borderWidth: 1,
+        borderColor: color,
+        borderRadius: 8,
+      }}
+    >
+      <Text style={{ color }}>{label}</Text>
+    </Pressable>
+  );
+}
+
 export function ExpensesScreen() {
   const c = Colors[useColorScheme() ?? "light"];
   const user = useAuthStore((s) => s.user);
@@ -107,25 +132,7 @@ export function ExpensesScreen() {
       setBusy(false);
     }
   };
-  const button = (label: string, fn: () => void) => (
-    <Pressable
-      disabled={busy}
-      onPress={fn}
-      style={{
-        padding: 14,
-        borderWidth: 1,
-        borderColor: c.tint,
-        borderRadius: 8,
-      }}
-    >
-      <Text style={{ color: c.tint }}>{label}</Text>
-    </Pressable>
-  );
-  const field = (
-    label: string,
-    value: string,
-    set: (v: string) => void,
-  ) => (
+  const field = (label: string, value: string, set: (v: string) => void) => (
     <TextInput
       placeholder={label}
       accessibilityLabel={label}
@@ -152,7 +159,14 @@ export function ExpensesScreen() {
         setSearch(v);
         setPage(1);
       })}
-      {can("gastos:crear") && button("Nuevo gasto", () => open(null))}
+      {can("gastos:crear") && (
+        <BotonGasto
+          label={"Nuevo gasto"}
+          onPress={() => open(null)}
+          disabled={busy}
+          color={c.tint}
+        />
+      )}
       {editing !== undefined &&
         can(editing ? "gastos:editar" : "gastos:crear") && (
           <>
@@ -187,37 +201,60 @@ export function ExpensesScreen() {
               options={methods.data ?? []}
             />
             {field("Observaciones", notes, setNotes)}
-            {button("Guardar", () => {
-              const monto = parseMonto(amount);
-              if (
-                !concept.trim() ||
-                !Number.isFinite(monto) ||
-                monto <= 0 ||
-                !/^\d{4}-\d{2}-\d{2}$/.test(date)
-              ) {
-                Alert.alert("Revisa concepto, monto y fecha");
-                return;
-              }
-              const body = {
-                concepto: concept.trim(),
-                monto,
-                fecha: date,
-                categoriaId: category || undefined,
-                metodoPagoId: method || undefined,
-                observaciones: notes || undefined,
-              };
-              void run(() =>
-                editing
-                  ? apiFetch(`gastos/${editing.id}`, { method: "PUT", body })
-                  : postIdempotent("gastos", body, createIntent.current),
-              );
-            })}
-            {button("Cancelar", () => setEditing(undefined))}
+            {
+              <BotonGasto
+                label={"Guardar"}
+                onPress={() => {
+                  const monto = parseMonto(amount);
+                  if (
+                    !concept.trim() ||
+                    !Number.isFinite(monto) ||
+                    monto <= 0 ||
+                    !/^\d{4}-\d{2}-\d{2}$/.test(date)
+                  ) {
+                    Alert.alert("Revisa concepto, monto y fecha");
+                    return;
+                  }
+                  const body = {
+                    concepto: concept.trim(),
+                    monto,
+                    fecha: date,
+                    categoriaId: category || undefined,
+                    metodoPagoId: method || undefined,
+                    observaciones: notes || undefined,
+                  };
+                  void run(() =>
+                    editing
+                      ? apiFetch(`gastos/${editing.id}`, {
+                          method: "PUT",
+                          body,
+                        })
+                      : postIdempotent("gastos", body, createIntent.current),
+                  );
+                }}
+                disabled={busy}
+                color={c.tint}
+              />
+            }
+            {
+              <BotonGasto
+                label={"Cancelar"}
+                onPress={() => setEditing(undefined)}
+                disabled={busy}
+                color={c.tint}
+              />
+            }
           </>
         )}
       {q.isLoading && <ActivityIndicator />}
-      {q.isError &&
-        button("Reintentar: " + q.error.message, () => void q.refetch())}
+      {q.isError && (
+        <BotonGasto
+          label={"Reintentar: " + q.error.message}
+          onPress={() => void q.refetch()}
+          disabled={busy}
+          color={c.tint}
+        />
+      )}
       {(q.data?.gastos ?? []).map((e) => (
         <View
           key={e.id}
@@ -230,30 +267,57 @@ export function ExpensesScreen() {
           }}
         >
           <Text style={{ color: c.text }}>
-            {e.concepto} · {formatCurrency(Number(e.monto))} · {e.fecha?.slice(0, 10)}
+            {e.concepto} · {formatCurrency(Number(e.monto))} ·{" "}
+            {e.fecha?.slice(0, 10)}
           </Text>
-          {can("gastos:editar") && button("Editar", () => open(e))}
-          {can("gastos:eliminar") &&
-            button("Eliminar", () =>
-              Alert.alert("Eliminar gasto", e.concepto, [
-                { text: "Cancelar", style: "cancel" },
-                {
-                  text: "Eliminar",
-                  style: "destructive",
-                  onPress: () =>
-                    void run(() =>
-                      apiFetch(`gastos/${e.id}`, { method: "DELETE" }),
-                    ),
-                },
-              ]),
-            )}
+          {can("gastos:editar") && (
+            <BotonGasto
+              label={"Editar"}
+              onPress={() => open(e)}
+              disabled={busy}
+              color={c.tint}
+            />
+          )}
+          {can("gastos:eliminar") && (
+            <BotonGasto
+              label={"Eliminar"}
+              onPress={() =>
+                Alert.alert("Eliminar gasto", e.concepto, [
+                  { text: "Cancelar", style: "cancel" },
+                  {
+                    text: "Eliminar",
+                    style: "destructive",
+                    onPress: () =>
+                      void run(() =>
+                        apiFetch(`gastos/${e.id}`, { method: "DELETE" }),
+                      ),
+                  },
+                ])
+              }
+              disabled={busy}
+              color={c.tint}
+            />
+          )}
         </View>
       ))}
       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-        {page > 1 && button("Anterior", () => setPage(page - 1))}
+        {page > 1 && (
+          <BotonGasto
+            label={"Anterior"}
+            onPress={() => setPage(page - 1)}
+            disabled={busy}
+            color={c.tint}
+          />
+        )}
         <Text style={{ color: c.text }}>Página {page}</Text>
-        {page * 20 < (q.data?.total ?? 0) &&
-          button("Siguiente", () => setPage(page + 1))}
+        {page * 20 < (q.data?.total ?? 0) && (
+          <BotonGasto
+            label={"Siguiente"}
+            onPress={() => setPage(page + 1)}
+            disabled={busy}
+            color={c.tint}
+          />
+        )}
       </View>
     </ScrollView>
   );

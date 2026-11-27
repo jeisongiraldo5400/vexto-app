@@ -21,6 +21,7 @@ import {
   type CajaSesionConResumen,
 } from "./adapters";
 import { etiquetaDiferencia, tipoDiferencia } from "./cierre";
+import { AjustarCierreForm } from "./components/ajustar-cierre-form";
 import { MovimientosCaja } from "./components/movimientos-caja";
 import { ResumenCaja } from "./components/resumen-caja";
 import { TicketActions } from "./components/ticket-actions";
@@ -60,6 +61,7 @@ function CajaDetail({
   const can = (p: string) => canAccess(user, "caja", p);
   const { busy, run } = useActionRunner(CAJA_INVALIDATE);
   const [observaciones, setObservaciones] = useState("");
+  const [ajustando, setAjustando] = useState(false);
   const propia = s.usuarioId === user?.id;
   const abierta = s.estado === "ABIERTA";
   const forzado = !!s.cerradaPor && s.cerradaPor !== s.usuarioId;
@@ -127,6 +129,13 @@ function CajaDetail({
               <Line tone="secondary">{`Observaciones: ${s.observacionesCierre}`}</Line>
             ) : null}
           </Card>
+          {s.ajustadaAt ? (
+            <Card>
+              <Line tone="warning">
+                {`Cierre ajustado por ${s.ajustadaPorNombre ?? "el sistema"} el ${formatFechaHora(s.ajustadaAt)} · Contado original: ${formatCurrency(s.efectivoContadoOriginal ?? 0)}${s.motivoAjuste ? ` · Motivo: ${s.motivoAjuste}` : ""}`}
+              </Line>
+            </Card>
+          ) : null}
           {s.denominaciones?.length ? (
             <>
               <Heading>Denominaciones contadas</Heading>
@@ -167,6 +176,24 @@ function CajaDetail({
         <>
           <Heading>Comprobante</Heading>
           <TicketActions sesion={s} resumen={resumen} />
+        </>
+      ) : null}
+
+      {!abierta && can("caja:aprobar") ? (
+        <>
+          <Heading>Ajuste del cierre</Heading>
+          {ajustando ? (
+            <AjustarCierreForm
+              sesion={s}
+              esperado={s.efectivoEsperado ?? resumen.efectivo.esperado}
+              onDone={() => setAjustando(false)}
+            />
+          ) : (
+            <ActionButton
+              label="Ajustar cierre"
+              onPress={() => setAjustando(true)}
+            />
+          )}
         </>
       ) : null}
 

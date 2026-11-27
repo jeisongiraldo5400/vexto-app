@@ -34,6 +34,12 @@ export type CajaSesion = {
   revisadaPorNombre: string | null;
   revisadaAt: string | null;
   observacionesRevision: string | null;
+  /** Contado que registró el cajero, si un supervisor ajustó el cierre. */
+  efectivoContadoOriginal: number | null;
+  ajustadaPor: string | null;
+  ajustadaPorNombre: string | null;
+  ajustadaAt: string | null;
+  motivoAjuste: string | null;
 };
 
 export type CajaMovimiento = {
@@ -45,6 +51,8 @@ export type CajaMovimiento = {
   esEfectivo: boolean;
   monto: number;
   motivo: string;
+  /** Categoría del ingreso o retiro manual; si se omitió el detalle, `motivo` la repite. */
+  categoria: string | null;
   referenciaTipo: string | null;
   referenciaId: string | null;
   usuarioId: string;
@@ -169,6 +177,11 @@ export function toCajaSesion(raw: CajaSesion): CajaSesion {
     efectivoEsperado: numOrNull(raw.efectivoEsperado),
     efectivoContado: numOrNull(raw.efectivoContado),
     diferencia: numOrNull(raw.diferencia),
+    efectivoContadoOriginal: numOrNull(raw.efectivoContadoOriginal),
+    ajustadaPor: raw.ajustadaPor ?? null,
+    ajustadaPorNombre: raw.ajustadaPorNombre ?? null,
+    ajustadaAt: raw.ajustadaAt ?? null,
+    motivoAjuste: raw.motivoAjuste ?? null,
     denominaciones: raw.denominaciones
       ? raw.denominaciones.map((d) => ({
           valor: num(d.valor),
@@ -179,7 +192,19 @@ export function toCajaSesion(raw: CajaSesion): CajaSesion {
 }
 
 export function toCajaMovimiento(raw: CajaMovimiento): CajaMovimiento {
-  return { ...raw, monto: num(raw.monto), esEfectivo: raw.esEfectivo === true };
+  return {
+    ...raw,
+    monto: num(raw.monto),
+    esEfectivo: raw.esEfectivo === true,
+    categoria: raw.categoria ?? null,
+  };
+}
+
+/** "Categoría: detalle", o solo el motivo si no hay categoría o el detalle la repite. */
+export function textoMovimiento(m: Pick<CajaMovimiento, "categoria" | "motivo">) {
+  return m.categoria && m.categoria !== m.motivo
+    ? `${m.categoria}: ${m.motivo}`
+    : m.motivo;
 }
 
 export function toCajaResumen(raw: CajaResumen): CajaResumen {
@@ -233,12 +258,33 @@ export async function abrirCaja(body: AbrirCajaPayload) {
   );
 }
 
+/** Sin `metodoPagoId` el backend usa el método en efectivo de la empresa. */
 export type CrearMovimientoCajaPayload = {
   tipo: TipoMovimientoManual;
-  metodoPagoId: string;
   monto: number;
-  motivo: string;
+  categoria?: string;
+  motivo?: string;
+  metodoPagoId?: string;
 };
+
+/** Categoría fija que siempre se ofrece al final y obliga a escribir el motivo. */
+export const CATEGORIA_OTRO = "Otro";
+
+export type CajaCategoria = {
+  id: string;
+  tipo: TipoMovimientoManual;
+  nombre: string;
+  activo: boolean;
+  orden: number;
+};
+
+/** Categorías activas de ingresos o retiros configuradas por la empresa. */
+export async function fetchCajaCategorias(
+  tipo: TipoMovimientoManual,
+): Promise<CajaCategoria[]> {
+  const data = await apiFetch<CajaCategoria[]>(`caja/categorias?tipo=${tipo}`);
+  return (Array.isArray(data) ? data : []).filter((c) => c.activo !== false);
+}
 
 export async function crearMovimientoCaja(body: CrearMovimientoCajaPayload) {
   return toCajaMovimiento(
@@ -284,6 +330,29 @@ export async function revisarCaja(id: string, observaciones = "") {
       body: texto ? { observaciones: texto } : {},
     }),
   );
+}
+
+export type AjustarCierrePayload = { efectivoContado: number; motivo: string };
+
+/** Corrección del efectivo contado de una caja CERRADA o REVISADA (`caja:aprobar`). */
+export async function ajustarCierreCaja(id: string, body: AjustarCierrePayload) {
+  return toConResumen(
+    await apiFetch<CajaSesionConResumen>(`caja/sesiones/${id}/ajustar`, {
+      method: "POST",
+      body,
+    }),
+  );
+}
+
+export type CajaAlertas = { umbral: number; sesiones: CajaSesion[] };
+
+/** Cajas cerradas sin revisar cuya |diferencia| supera el umbral de la empresa. */
+export async function fetchCajaAlertas(): Promise<CajaAlertas> {
+  const data = await apiFetch<CajaAlertas>("caja/alertas");
+  return {
+    umbral: num(data?.umbral),
+    sesiones: (data?.sesiones ?? []).map(toCajaSesion),
+  };
 }
 
 export type CajaSesionesFiltros = {

@@ -26,6 +26,11 @@ const GESTION: { title: string; description: string; href: string }[] = [
     href: "/(app)/separados",
   },
   {
+    title: "Ventas",
+    description: "Historial de ventas, factura y anulación.",
+    href: "/(app)/ventas",
+  },
+  {
     title: "Créditos",
     description: "Consulta saldos y registra abonos a crédito.",
     href: "/(app)/creditos",
@@ -73,12 +78,8 @@ export default function MasScreen() {
   const c = Colors[scheme ?? "light"];
   const router = useRouter();
   const { user, signOut } = useAuth();
-  const chatActivo = canAccess(
-    user,
-    "chat_ventas",
-    "ventas:crear",
-    "pos:crear",
-  );
+  // Venta por chat guiada (sin IA): usa los mismos permisos y módulo que el POS.
+  const chatActivo = canAccess(user, "pos", "ventas:crear", "pos:crear");
 
   return (
     <ScrollView
@@ -112,6 +113,13 @@ export default function MasScreen() {
           onPress={() => router.push(o.href as Href)}
         />
       ))}
+      {canAccess(user, "inventario", "inventario:ver") && (
+        <Option
+          title="Inventario"
+          description="Stock por almacén, entradas, salidas, ajustes e historial."
+          onPress={() => router.push("/(app)/inventario" as Href)}
+        />
+      )}
       {canAccess(user, "inventario", "productos:ver") && (
         <Option
           title="Productos"
@@ -122,7 +130,7 @@ export default function MasScreen() {
       {chatActivo ? (
         <Option
           title="Venta por chat"
-          description="Inicia una venta asistida por conversación."
+          description="Vende paso a paso: producto, cantidad, precio y pago."
           onPress={() => router.push("/(app)/(tabs)/chat-venta" as Href)}
         />
       ) : null}

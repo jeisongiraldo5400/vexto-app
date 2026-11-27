@@ -2,9 +2,9 @@
   "expo": {
     "name": "Vexto",
     "slug": "vexto-app",
-    "version": "1.6.1",
+    "version": "1.7.0",
     "orientation": "portrait",
-    "icon": "./assets/logo/vexto.png",
+    "icon": "./assets/images/icon.png",
     "scheme": "vextoapp",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -21,10 +21,10 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/logo/vexto.png",
-        "backgroundImage": "./assets/logo/vexto.png",
-        "monochromeImage": "./assets/logo/vexto.png"
+        "backgroundColor": "#3F7457",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [

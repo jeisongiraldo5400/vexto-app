@@ -9,6 +9,12 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 /** Monto escrito (es-CO) → número; vacío o inválido cuenta como 0. */
 const montoOCero = (text: string) => parseMonto(text) || 0;
 
+
+/** Id único para una línea de pago restaurada (fuera del componente: no es parte del render). */
+function nuevoIdLinea(): string {
+  return `${Date.now()}-${Math.random()}`;
+}
+
 export type PagoLineaMobile = {
   id: string;
   metodoPagoId: string;
@@ -131,7 +137,7 @@ export function PagosMultiSelectSection({
     const cached = lineasCacheRef.current.get(metodo.id);
     if (cached) {
       lineasCacheRef.current.delete(metodo.id);
-      onLineasChange([...lineas, { ...cached, id: `${Date.now()}-${Math.random()}` }]);
+      onLineasChange([...lineas, { ...cached, id: nuevoIdLinea() }]);
       return;
     }
 

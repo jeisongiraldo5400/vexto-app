@@ -50,6 +50,9 @@ export function canOpenPath(user: AuthUser | null, path: string) {
       "caja",
       ...(second === "cerrar" ? ["caja:cerrar"] : CAJA_PERMISOS),
     );
+  // Historial de ventas: GET /ventas acepta ventas:ver o pos:ver.
+  if (first === "ventas")
+    return canAccess(user, "ventas", "ventas:ver", "pos:ver");
   const managed = MANAGEMENT[first];
   if (managed) {
     const [module, list, create, detail] = managed;
@@ -61,6 +64,10 @@ export function canOpenPath(user: AuthUser | null, path: string) {
     return canAccess(user, module, permission);
   }
   if (first === "perfil") return !!user;
+  if (first === "inventario")
+    return second === "movimiento"
+      ? canAccess(user, "inventario", "inventario:crear", "inventario:editar")
+      : canAccess(user, "inventario", "inventario:ver");
   if (path.includes("productos"))
     return canAccess(user, "inventario", "productos:ver");
   if (path.includes("reparacion/nueva"))
@@ -69,7 +76,7 @@ export function canOpenPath(user: AuthUser | null, path: string) {
     return canAccess(user, "reparaciones", "reparaciones:ver");
   if (path.includes("gastos")) return canAccess(user, "finanzas", "gastos:ver");
   if (path.includes("chat-venta"))
-    return canAccess(user, "chat_ventas", "ventas:crear", "pos:crear");
+    return canAccess(user, "pos", "ventas:crear", "pos:crear");
   if (path.endsWith("/venta"))
     return canAccess(user, "pos", "ventas:crear", "pos:crear");
   return true;

@@ -23,6 +23,11 @@ export const sesionAbierta = {
   revisadaPorNombre: null,
   revisadaAt: null,
   observacionesRevision: null,
+  efectivoContadoOriginal: null,
+  ajustadaPor: null,
+  ajustadaPorNombre: null,
+  ajustadaAt: null,
+  motivoAjuste: null,
 };
 
 export const sesionCerrada = {
@@ -51,6 +56,7 @@ const movimiento = (extra: Record<string, unknown>) => ({
   esEfectivo: true,
   monto: 10000,
   motivo: 'Cambio de la vecina',
+  categoria: 'Préstamo',
   referenciaTipo: null,
   referenciaId: null,
   usuarioId: 'u1',
@@ -75,8 +81,8 @@ export const resumen = {
   conteos: { ventas: 4, pagos: 6, abonosSeparado: 2, anulaciones: 0, devoluciones: 0, movimientos: 2 },
   movimientos: [
     movimiento({}),
-    movimiento({ id: 'm2', tipo: 'RETIRO', monto: 30000, motivo: 'Consignación', usuarioId: 'u2' }),
-    movimiento({ id: 'm3', tipo: 'REEMBOLSO', monto: 5000, motivo: 'Devolución DEV-1', referenciaTipo: 'DEVOLUCION', referenciaId: 'd1' }),
+    movimiento({ id: 'm2', tipo: 'RETIRO', monto: 30000, motivo: 'Consignación', categoria: 'Consignación', usuarioId: 'u2' }),
+    movimiento({ id: 'm3', tipo: 'REEMBOLSO', monto: 5000, motivo: 'Devolución DEV-1', categoria: null, referenciaTipo: 'DEVOLUCION', referenciaId: 'd1' }),
     movimiento({ id: 'm4', monto: 7000, motivo: 'Error de digitación', anuladoAt: '2026-11-12T14:30:00.000Z', anuladoPor: 'u1' }),
   ],
   egresos: [
@@ -93,3 +99,26 @@ export const metodosPago = [
 ];
 
 export const CAJA_TODOS = ['caja:ver', 'caja:abrir', 'caja:cerrar', 'caja:movimientos', 'caja:aprobar'];
+
+/** Sesión cerrada que un supervisor ajustó (contado original 500.000 → 520.000). */
+export const sesionAjustada = {
+  ...sesionCerrada,
+  efectivoContado: 520000,
+  diferencia: 0,
+  denominaciones: null,
+  efectivoContadoOriginal: 500000,
+  ajustadaPor: 'sup1',
+  ajustadaPorNombre: 'Sofía Supervisora',
+  ajustadaAt: '2026-11-13T15:00:00.000Z',
+  motivoAjuste: 'El cajero digitó mal el total',
+};
+
+export const categoriasIngreso = [
+  { id: 'ci1', tipo: 'INGRESO', nombre: 'Préstamo', activo: true, orden: 1 },
+  { id: 'ci2', tipo: 'INGRESO', nombre: 'Inactiva', activo: false, orden: 2 },
+];
+
+export const categoriasRetiro = [
+  { id: 'cr1', tipo: 'RETIRO', nombre: 'Pago de servicios', activo: true, orden: 1 },
+  { id: 'cr2', tipo: 'RETIRO', nombre: 'Consignación', activo: true, orden: 2 },
+];

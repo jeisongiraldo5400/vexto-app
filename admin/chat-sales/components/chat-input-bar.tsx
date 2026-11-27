@@ -13,9 +13,12 @@ import {
 type Props = {
   onSend: (text: string) => void;
   disabled?: boolean;
+  placeholder?: string;
+  /** Teclado numérico cuando se pide una cantidad, un precio o un monto. */
+  numerico?: boolean;
 };
 
-export function ChatInputBar({ onSend, disabled }: Props) {
+export function ChatInputBar({ onSend, disabled, placeholder = 'Escribe aquí…', numerico = false }: Props) {
   const scheme = useColorScheme();
   const c = Colors[scheme ?? 'light'];
   const [text, setText] = useState('');
@@ -47,7 +50,9 @@ export function ChatInputBar({ onSend, disabled }: Props) {
         ]}>
         <TextInput
           style={[styles.input, { color: c.text }]}
-          placeholder="Ej: vendí 3 cervezas a 3500"
+          placeholder={placeholder}
+          keyboardType={numerico ? 'number-pad' : 'default'}
+          accessibilityLabel="Mensaje"
           placeholderTextColor={c.textMuted ?? c.textSecondary}
           value={text}
           onChangeText={setText}

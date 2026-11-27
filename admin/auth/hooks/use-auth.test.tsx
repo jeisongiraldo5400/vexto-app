@@ -96,7 +96,10 @@ describe('useAuth.completeCompanySelection', () => {
   it('cambia de empresa con el token guardado, limpia caché y chat', async () => {
     await saveSession({ accessToken: 'old', refreshToken: 'r', empresaId: 'emp-1', user: user('emp-1'), needsCompanyPick: true });
     api.cambiarEmpresaRequest.mockResolvedValue({ accessToken: 'new', refreshToken: 'r2', user: user('emp-2') });
-    useChatStore.getState().addMessage({ id: 'm', role: 'user', content: 'hola', timestamp: new Date() });
+    useChatStore.getState().setEstado({
+      ...useChatStore.getState().estado,
+      mensajes: [{ id: 'm', de: 'yo', texto: 'hola' }],
+    });
     const { result, client } = setup();
     client.setQueryData(['productos'], [1]);
 
@@ -105,7 +108,7 @@ describe('useAuth.completeCompanySelection', () => {
     expect(api.cambiarEmpresaRequest).toHaveBeenCalledWith('old', 'emp-2');
     await expect(loadSession()).resolves.toMatchObject({ accessToken: 'new', empresaId: 'emp-2', needsCompanyPick: false });
     expect(client.getQueryData(['productos'])).toBeUndefined();
-    expect(useChatStore.getState().messages).toEqual([]);
+    expect(useChatStore.getState().estado.mensajes).toEqual([]);
     expect(result.current.needsCompanyPick).toBe(false);
     expect(router.replace).toHaveBeenCalledWith('/(app)/(tabs)/inicio');
   });

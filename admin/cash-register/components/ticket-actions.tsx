@@ -25,3 +25,15 @@ export function TicketActions(data: TicketCajaData) {
     </>
   );
 }
+
+/** Corte X de la caja abierta: informe parcial para compartir o imprimir. */
+export function CorteXAction(data: TicketCajaData) {
+  const { busy, run } = useActionRunner([]);
+  return (
+    <ActionButton
+      label="Corte X"
+      busy={busy}
+      onPress={() => void run(() => compartirTicketCaja(data))}
+    />
+  );
+}
