@@ -18,25 +18,22 @@ import { useMetodosPagoQuery } from '@/admin/sales/hooks/use-metodos-pago-query'
 import { handleCajaNoAbierta } from '@/core/caja/caja-guard';
 import { ApiError, apiFetch } from '@/core/http/api';
 import { invalidateAfterVenta } from '@/core/query/invalidate-after-venta';
-import type { Producto } from '@/core/types';
 import * as Haptics from 'expo-haptics';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo } from 'react';
 
 const RESULTADOS = 8;
 
+/** Búsqueda por parecido: ignora tildes, acepta partes de palabra y errores de escritura. */
 async function buscarProductos(texto: string): Promise<ProductoChat[]> {
-  const q = new URLSearchParams({
-    busqueda: texto,
-    limite: String(RESULTADOS),
-    pagina: '1',
-    estado: 'activo',
-  });
-  const res = await apiFetch<{ productos: Producto[] }>(`/productos?${q.toString()}`);
-  return (res.productos ?? []).map((p) => ({
+  const q = new URLSearchParams({ q: texto, limite: String(RESULTADOS) });
+  const lista = await apiFetch<{ id: string; nombre: string; codigo: string | null; precioVenta: number }[]>(
+    `/productos/buscar?${q.toString()}`,
+  );
+  return (Array.isArray(lista) ? lista : []).map((p) => ({
     id: p.id,
     nombre: p.nombre,
-    codigo: p.codigo,
+    codigo: p.codigo ?? undefined,
     precio: Number(p.precioVenta) || 0,
   }));
 }

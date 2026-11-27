@@ -342,7 +342,7 @@ export function reducir(e: EstadoChat, ev: Evento, ctx: ContextoChat): Resultado
       if (e.paso !== 'elegir_producto') return { estado: e };
       const lista = ev.lista.slice(0, MAX_RESULTADOS);
       if (lista.length === 0) {
-        return { estado: preguntarProducto(e, 'No encontré productos con ese nombre. Intenta con otra palabra o el código.') };
+        return { estado: preguntarProducto(e, 'No encontré productos parecidos. Prueba con otra palabra, una parte del nombre o el código.') };
       }
       if (lista.length === 1) {
         // Un solo resultado: se elige directo.

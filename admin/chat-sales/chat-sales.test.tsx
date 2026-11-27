@@ -31,7 +31,7 @@ beforeEach(() => {
         { id: 'cr', nombre: 'Crédito', codigo: 'credito', estado: 'activo', esEfectivo: false },
       ];
     }
-    if (path.startsWith('/productos?')) return { productos, total: 2 };
+    if (path.startsWith('/productos/buscar?')) return productos;
     if (path === '/stock/producto/p1/almacen/a1') return { cantidad: 40, cantidadReservada: 0, cantidadDisponible: 40 };
     if (path === '/ventas' && init?.method === 'POST') {
       if (ventaError) throw ventaError;
@@ -49,7 +49,7 @@ describe('venta por chat guiada (sin IA)', () => {
     view.changeText({ accessibilityLabel: 'Mensaje' }, 'papas');
     view.fire(view.getByProps({ accessibilityLabel: 'Mensaje' }), 'onSubmitEditing');
     await waitFor(() => view.getByText('Elige el producto:'));
-    expect(apiFetch).toHaveBeenCalledWith(expect.stringMatching(/^\/productos\?busqueda=papas/));
+    expect(apiFetch).toHaveBeenCalledWith(expect.stringMatching(/^\/productos\/buscar\?q=papas/));
 
     view.press('Papas fritas');
     await waitFor(() => view.getByText(/Hay 40 disponibles/));
