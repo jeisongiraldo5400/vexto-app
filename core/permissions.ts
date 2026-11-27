@@ -69,7 +69,7 @@ export function canOpenPath(user: AuthUser | null, path: string) {
     return canAccess(user, "reparaciones", "reparaciones:ver");
   if (path.includes("gastos")) return canAccess(user, "finanzas", "gastos:ver");
   if (path.includes("chat-venta"))
-    return canAccess(user, "chat_ventas", "ventas:crear", "pos:crear");
+    return canAccess(user, "pos", "ventas:crear", "pos:crear");
   if (path.endsWith("/venta"))
     return canAccess(user, "pos", "ventas:crear", "pos:crear");
   return true;

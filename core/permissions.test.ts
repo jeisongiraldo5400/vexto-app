@@ -34,10 +34,10 @@ describe("acceso móvil por permisos y licencia", () => {
     expect(canOpenPath(reception, "/reparacion/nueva")).toBe(true);
     expect(canOpenPath(reception, "/reparacion/id")).toBe(false);
   });
-  it("chat requiere módulo y permiso de venta", () => {
-    expect(canOpenPath(user([], ["chat_ventas"]), "/chat-venta")).toBe(false);
+  it("chat guiado requiere el módulo POS y permiso de venta (ya no el de IA)", () => {
+    expect(canOpenPath(user([], ["pos"]), "/chat-venta")).toBe(false);
     expect(
-      canOpenPath(user(["pos:crear"], ["chat_ventas"]), "/chat-venta"),
+      canOpenPath(user(["pos:crear"], ["pos"]), "/chat-venta"),
     ).toBe(true);
   });
   it("las pestañas Venta y Reparaciones conservan la lógica previa del layout", () => {
