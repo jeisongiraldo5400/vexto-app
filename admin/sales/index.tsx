@@ -80,6 +80,8 @@ export default function VentaScreen() {
     if (hasInitializedMeta.current) return;
     if (almacenes.length >= 1 && !almacenId) {
       const predeterminado = getAlmacenPredeterminado(almacenes);
+      // Elige el almacén predeterminado una sola vez, cuando llegan los almacenes.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       if (predeterminado) setAlmacenId(predeterminado.id);
     }
     if (almacenes.length > 0 && almacenId) {

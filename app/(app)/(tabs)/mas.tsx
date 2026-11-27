@@ -26,6 +26,11 @@ const GESTION: { title: string; description: string; href: string }[] = [
     href: "/(app)/separados",
   },
   {
+    title: "Ventas",
+    description: "Historial de ventas, factura y anulación.",
+    href: "/(app)/ventas",
+  },
+  {
     title: "Créditos",
     description: "Consulta saldos y registra abonos a crédito.",
     href: "/(app)/creditos",
@@ -108,6 +113,13 @@ export default function MasScreen() {
           onPress={() => router.push(o.href as Href)}
         />
       ))}
+      {canAccess(user, "inventario", "inventario:ver") && (
+        <Option
+          title="Inventario"
+          description="Stock por almacén, entradas, salidas, ajustes e historial."
+          onPress={() => router.push("/(app)/inventario" as Href)}
+        />
+      )}
       {canAccess(user, "inventario", "productos:ver") && (
         <Option
           title="Productos"

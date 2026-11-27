@@ -5,12 +5,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/core/http/api-error';
 import { saveSession } from '@/core/session/secure-session';
-import { CAJA_TODOS, metodosPago, resumen, sesionAbierta, sesionCerrada } from '@/test-utils/caja-fixtures';
+import { CAJA_TODOS, categoriasIngreso, categoriasRetiro, metodosPago, resumen, sesionAbierta, sesionAjustada, sesionCerrada } from '@/test-utils/caja-fixtures';
 import { router, useLocalSearchParams } from '@/test-utils/expo-router';
 import { makeUser, signInAs, withQuery } from '@/test-utils/fixtures';
 import { render, waitFor } from '@/test-utils/renderer';
 
-import { fetchCajaActual, fetchCajaSesiones, revisarCaja, toCajaSesion, toCajaResumen } from './adapters';
+import { fetchCajaActual, fetchCajaAlertas, fetchCajaCategorias, fetchCajaSesiones, revisarCaja, textoMovimiento, toCajaSesion, toCajaResumen } from './adapters';
 import { CajaCerrarScreen } from './caja-cerrar-screen';
 import { CajaDetailScreen } from './caja-detail-screen';
 import { CajaHistorialScreen } from './caja-historial-screen';
@@ -24,10 +24,12 @@ vi.mock('@/hooks/use-debounced-value', () => ({ useDebouncedValue: <T,>(v: T) =>
 const lastAlertButtons = () => vi.mocked(Alert.alert).mock.calls.at(-1)![2]!;
 const confirmLast = () => lastAlertButtons().at(-1)!.onPress!();
 let actual: { sesion: unknown; resumen: unknown };
+let alertas: { umbral: unknown; sesiones: unknown[] };
 
 beforeEach(() => {
   vi.clearAllMocks();
   actual = { sesion: null, resumen: null };
+  alertas = { umbral: 0, sesiones: [] };
   signInAs(makeUser(CAJA_TODOS, ['caja']));
   useLocalSearchParams.mockReturnValue({ id: 's1' });
   fetchEmpresas.mockResolvedValue([{ id: 'e1', nombre: 'Tecno Bray', nit: '900.1', activo: true, chatVentasHabilitado: false }]);
@@ -35,6 +37,10 @@ beforeEach(() => {
     if (path === 'caja/sesion-actual') return actual;
     if (path === '/almacenes') return [{ id: 'a1', codigo: '01', nombre: 'Principal', activo: true }];
     if (path === '/metodos-pago') return metodosPago;
+    if (path === 'caja/alertas') return alertas;
+    if (path === 'caja/categorias?tipo=INGRESO') return categoriasIngreso;
+    if (path === 'caja/categorias?tipo=RETIRO') return categoriasRetiro;
+    if (path === 'caja/sesiones/s9/ajustar') return { sesion: sesionAjustada, resumen: { ...resumen, enVivo: false } };
     if (path === 'caja/abrir') return { sesion: sesionAbierta, resumen };
     if (path === 'caja/movimientos') return { ...resumen.movimientos[0], id: 'm9' };
     if (path.startsWith('caja/movimientos/') && init?.method === 'DELETE') return { ...resumen.movimientos[0], anuladoAt: 'x' };
@@ -73,6 +79,27 @@ describe('adapters de caja', () => {
     expect(apiFetch).toHaveBeenLastCalledWith('caja/sesiones/s9/revisar', { method: 'POST', body: {} });
     await revisarCaja('s9', ' Ok ');
     expect(apiFetch).toHaveBeenLastCalledWith('caja/sesiones/s9/revisar', { method: 'POST', body: { observaciones: 'Ok' } });
+  });
+});
+
+describe('adapters de categorías, alertas y movimientos', () => {
+  it('categorías por tipo: solo activas', async () => {
+    expect((await fetchCajaCategorias('INGRESO')).map((c) => c.nombre)).toEqual(['Préstamo']);
+    expect(apiFetch).toHaveBeenLastCalledWith('caja/categorias?tipo=INGRESO');
+  });
+
+  it('alertas normalizan umbral y diferencias', async () => {
+    alertas = { umbral: '5000.00', sesiones: [{ ...sesionCerrada, diferencia: '-20000.00' }] };
+    const r = await fetchCajaAlertas();
+    expect(r.umbral).toBe(5000);
+    expect(r.sesiones[0].diferencia).toBe(-20000);
+    expect(r.sesiones[0].ajustadaAt).toBeNull();
+  });
+
+  it('texto del movimiento: "Categoría: detalle"', () => {
+    expect(textoMovimiento({ categoria: 'Préstamo', motivo: 'Del socio' })).toBe('Préstamo: Del socio');
+    expect(textoMovimiento({ categoria: 'Consignación', motivo: 'Consignación' })).toBe('Consignación');
+    expect(textoMovimiento({ categoria: null, motivo: 'Histórico' })).toBe('Histórico');
   });
 });
 
@@ -122,30 +149,140 @@ describe('pantalla de caja', () => {
     expect(router.push).toHaveBeenLastCalledWith('/(app)/caja/cerrar?id=s1');
   });
 
-  it('registra un retiro con método, monto y motivo (sin crédito ni separado)', async () => {
+  it('retiro en efectivo con categoría: no envía método ni detalle vacío', async () => {
     actual = { sesion: sesionAbierta, resumen };
     const view = render(withQuery(<CajaScreen />));
     await waitFor(() => view.getByText('Registrar ingreso'));
     view.press('Retiro');
-    view.press('Método de pago: Seleccionar');
+    view.changeText({ placeholder: 'Monto del movimiento' }, '50.000');
+    // Sin categoría no se puede registrar.
+    expect(view.isDisabled('Registrar retiro')).toBe(true);
+    view.press('Categoría: Seleccionar');
+    await waitFor(() => view.getByText('Pago de servicios'));
+    view.getByText('Otro (escribir cuál)');
+    view.press(view.queryAllByText('Consignación').at(-1)!);
+    view.getByText('Categoría: Consignación');
+    expect(view.isDisabled('Registrar retiro')).toBe(false);
+    view.press('Registrar retiro');
+    expect(vi.mocked(Alert.alert).mock.calls.at(-1)![1]).toBe('¿Registrar un retiro de $50.000 (Consignación)?');
+    confirmLast();
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith('caja/movimientos', {
+        method: 'POST',
+        body: { tipo: 'RETIRO', monto: 50000, categoria: 'Consignación' },
+      }),
+    );
+  });
+
+  it('"Otro" exige escribir cuál fue; las categorías inactivas no se ofrecen', async () => {
+    actual = { sesion: sesionAbierta, resumen };
+    const view = render(withQuery(<CajaScreen />));
+    await waitFor(() => view.getByText('Registrar ingreso'));
+    view.changeText({ placeholder: 'Monto del movimiento' }, '20.000');
+    view.press('Categoría: Seleccionar');
+    await waitFor(() => view.getByText('Préstamo'));
+    expect(view.queryByText('Inactiva')).toBeNull();
+    view.press('Otro (escribir cuál)');
+    expect(view.isDisabled('Registrar ingreso')).toBe(true);
+    view.changeText({ placeholder: '¿Cuál fue?' }, 'ab');
+    view.getByText('Escribe cuál fue (al menos 3 caracteres).');
+    expect(view.isDisabled('Registrar ingreso')).toBe(true);
+    view.changeText({ placeholder: '¿Cuál fue?' }, ' Aporte del socio ');
+    view.press('Registrar ingreso');
+    confirmLast();
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith('caja/movimientos', {
+        method: 'POST',
+        body: { tipo: 'INGRESO', monto: 20000, categoria: 'Otro', motivo: 'Aporte del socio' },
+      }),
+    );
+  });
+
+  it('"No fue en efectivo" pide el medio (sin efectivo, crédito ni separado) y lo envía', async () => {
+    actual = { sesion: sesionAbierta, resumen };
+    const view = render(withQuery(<CajaScreen />));
+    await waitFor(() => view.getByText('No fue en efectivo'));
+    view.press('Retiro');
+    view.changeText({ placeholder: 'Monto del movimiento' }, '10.000');
+    view.press('Categoría: Seleccionar');
+    await waitFor(() => view.getByText('Pago de servicios'));
+    view.press('Pago de servicios');
+    view.changeText({ placeholder: 'Detalle (opcional)' }, 'Luz de noviembre');
+    view.fire(view.getByProps({ accessibilityLabel: 'No fue en efectivo' }), 'onValueChange', true);
+    expect(view.isDisabled('Registrar retiro')).toBe(true);
+    view.press('Medio: Seleccionar');
     await waitFor(() => view.getByText('Nequi'));
     expect(view.queryByText('Crédito')).toBeNull();
     expect(view.queryByText('Separado')).toBeNull();
     expect(view.queryByText('Cheque')).toBeNull();
-    view.press(view.queryAllByText('Efectivo').at(-1)!);
-    view.changeText({ placeholder: 'Monto del movimiento' }, '50.000');
-    view.changeText({ placeholder: 'Motivo del movimiento' }, 'ab');
-    view.getByText('El motivo debe tener al menos 3 caracteres.');
-    expect(view.isDisabled('Registrar retiro')).toBe(true);
-    view.changeText({ placeholder: 'Motivo del movimiento' }, ' Consignación banco ');
+    view.press(view.queryAllByText('Nequi').at(-1)!);
     view.press('Registrar retiro');
     confirmLast();
     await waitFor(() =>
       expect(apiFetch).toHaveBeenCalledWith('caja/movimientos', {
         method: 'POST',
-        body: { tipo: 'RETIRO', metodoPagoId: 'cash', monto: 50000, motivo: 'Consignación banco' },
+        body: { tipo: 'RETIRO', monto: 10000, categoria: 'Pago de servicios', motivo: 'Luz de noviembre', metodoPagoId: 'nequi' },
       }),
     );
+  });
+
+  it('CAJA_EFECTIVO_INSUFICIENTE se muestra en el formulario', async () => {
+    actual = { sesion: sesionAbierta, resumen };
+    const view = render(withQuery(<CajaScreen />));
+    await waitFor(() => view.getByText('Registrar ingreso'));
+    view.press('Retiro');
+    view.changeText({ placeholder: 'Monto del movimiento' }, '900.000');
+    view.press('Categoría: Seleccionar');
+    await waitFor(() => view.getByText('Pago de servicios'));
+    view.press(view.queryAllByText('Consignación').at(-1)!);
+    apiFetch.mockRejectedValueOnce(
+      new ApiError(400, 'No hay suficiente efectivo en la caja: hay $520.000 disponibles', {
+        code: 'CAJA_EFECTIVO_INSUFICIENTE',
+        details: { disponible: 520000 },
+      }),
+    );
+    view.press('Registrar retiro');
+    confirmLast();
+    await waitFor(() => view.getByText('No hay suficiente efectivo en la caja: hay $520.000 disponibles'));
+    expect(vi.mocked(Alert.alert).mock.calls.at(-1)![0]).not.toBe('No se pudo completar');
+  });
+
+  it('lista "Categoría: detalle" y solo el motivo si lo repite', async () => {
+    actual = { sesion: sesionAbierta, resumen };
+    const view = render(withQuery(<CajaScreen />));
+    await waitFor(() => view.getByText('Préstamo: Cambio de la vecina'));
+    view.getByText('Consignación');
+    view.getByText('Devolución DEV-1');
+  });
+
+  it('Corte X: comparte el informe parcial de la caja abierta', async () => {
+    actual = { sesion: sesionAbierta, resumen };
+    const view = render(withQuery(<CajaScreen />));
+    await waitFor(() => view.getByText('Corte X'));
+    view.press('Corte X');
+    await waitFor(() => expect(Sharing.shareAsync).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ dialogTitle: 'Corte X' })));
+    const html = vi.mocked(Print.printToFileAsync).mock.calls.at(-1)![0]!.html!;
+    expect(html).toContain('CORTE X - INFORME PARCIAL');
+    expect(html).toContain('Informe parcial: la caja sigue abierta. No reemplaza el cierre de caja.');
+  });
+
+  it('alertas de diferencias para supervisores: lista y abre el detalle', async () => {
+    alertas = { umbral: '10000.00', sesiones: [sesionCerrada, { ...sesionCerrada, id: 's8', usuarioNombre: 'Luis', diferencia: '15000' }] };
+    const view = render(withQuery(<CajaScreen />));
+    await waitFor(() => view.getByText('2 cajas cerraron con diferencias mayores a $10.000 y no se han revisado'));
+    view.getByText('Faltante $20.000');
+    view.getByText('Sobrante $15.000');
+    view.press('Luis');
+    expect(router.push).toHaveBeenLastCalledWith('/(app)/caja/s8');
+  });
+
+  it('sin caja:ver ni caja:aprobar no consulta alertas', async () => {
+    signInAs(makeUser(['caja:abrir', 'caja:movimientos'], ['caja']));
+    alertas = { umbral: 0, sesiones: [sesionCerrada] };
+    const view = render(withQuery(<CajaScreen />));
+    await waitFor(() => view.getByText('Abrir caja'));
+    expect(apiFetch).not.toHaveBeenCalledWith('caja/alertas');
+    expect(view.queryByText(/cerró con una diferencia/)).toBeNull();
   });
 });
 
@@ -251,6 +388,43 @@ describe('historial y detalle', () => {
     expect(html).toContain('NIT 900.1');
   });
 
+  it('ajuste de cierre: propone el esperado, diferencia en vivo y motivo obligatorio', async () => {
+    useLocalSearchParams.mockReturnValue({ id: 's9' });
+    const view = render(withQuery(<CajaDetailScreen />));
+    await waitFor(() => view.getByText('Ajustar cierre'));
+    view.press('Ajustar cierre');
+    view.getByText('Contado registrado: $500.000');
+    view.getByText('Nueva diferencia: Caja cuadrada');
+    view.changeText({ placeholder: 'Efectivo real contado' }, '530.000');
+    view.getByText('Nueva diferencia: Sobrante $10.000');
+    expect(view.isDisabled('Guardar ajuste')).toBe(true);
+    view.changeText({ placeholder: 'Motivo del ajuste' }, 'mal');
+    view.getByText('Explica el motivo (al menos 5 caracteres).');
+    expect(view.isDisabled('Guardar ajuste')).toBe(true);
+    view.changeText({ placeholder: 'Motivo del ajuste' }, ' Digitó la base ');
+    view.press('Guardar ajuste');
+    confirmLast();
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith('caja/sesiones/s9/ajustar', {
+        method: 'POST',
+        body: { efectivoContado: 530000, motivo: 'Digitó la base' },
+      }),
+    );
+    await waitFor(() => expect(view.queryByText('Guardar ajuste')).toBeNull());
+  });
+
+  it('una caja ajustada muestra quién, cuándo, el contado original y el motivo', async () => {
+    useLocalSearchParams.mockReturnValue({ id: 's7' });
+    apiFetch.mockImplementation(async (path: string) =>
+      path === 'caja/sesiones/s7/resumen' ? { sesion: { ...sesionAjustada, estado: 'REVISADA' }, resumen: { ...resumen, enVivo: false } } : {},
+    );
+    const view = render(withQuery(<CajaDetailScreen />));
+    await waitFor(() => view.getByText(/^Cierre ajustado por Sofía Supervisora el /));
+    view.getByText(/Contado original: \$500\.000 · Motivo: El cajero digitó mal el total$/);
+    // Una caja revisada también se puede ajustar.
+    view.getByText('Ajustar cierre');
+  });
+
   it('sin caja:aprobar no se revisa; una caja ajena abierta permite forzar el cierre con caja:ver', async () => {
     signInAs(makeUser(['caja:ver', 'caja:cerrar'], ['caja'], { id: 'admin' }));
     const view = render(withQuery(<CajaDetailScreen />));
@@ -259,6 +433,14 @@ describe('historial y detalle', () => {
     expect(view.queryByText('Compartir comprobante')).toBeNull();
     view.press('Forzar cierre de esta caja');
     expect(router.push).toHaveBeenLastCalledWith('/(app)/caja/cerrar?id=s1');
+  });
+
+  it('sin caja:aprobar no se ofrece ajustar un cierre', async () => {
+    signInAs(makeUser(['caja:ver'], ['caja'], { id: 'admin' }));
+    useLocalSearchParams.mockReturnValue({ id: 's9' });
+    const view = render(withQuery(<CajaDetailScreen />));
+    await waitFor(() => view.getByText('Ana Pérez · Cerrada'));
+    expect(view.queryByText('Ajustar cierre')).toBeNull();
   });
 
   it('sin caja:ver no se ofrece cerrar la caja de otro', async () => {
@@ -293,6 +475,25 @@ describe('comprobante de cierre', () => {
       'Turno mañana',
     ])
       expect(html, t).toContain(t);
+  });
+
+  it('corte X con la caja abierta: informe parcial sin contado, diferencia ni firmas', () => {
+    const html = buildTicketCajaHtml({
+      empresa: null,
+      sesion: toCajaSesion(sesionAbierta as never),
+      resumen: toCajaResumen(resumen as never),
+    });
+    for (const t of ['CORTE X - INFORME PARCIAL', 'Generado', 'EFECTIVO EN CAJA', '$520.000', 'Informe parcial: la caja sigue abierta. No reemplaza el cierre de caja.'])
+      expect(html, t).toContain(t);
+    for (const t of ['Efectivo esperado', 'Efectivo contado', 'Diferencia', 'Firma del cajero', 'Comprobante de cierre de caja'])
+      expect(html, t).not.toContain(t);
+  });
+
+  it('el cierre ajustado lo registra en el comprobante', () => {
+    const html = buildTicketCajaHtml({ empresa: null, sesion: toCajaSesion(sesionAjustada as never), resumen: toCajaResumen(resumen as never) });
+    expect(html).toContain('Ajustado por Sofía Supervisora');
+    expect(html).toContain('Contado original: $500.000');
+    expect(html).toContain('Firma del cajero');
   });
 
   it('sin hoja de compartir imprime directamente', async () => {

@@ -187,3 +187,52 @@ export function otrosMediosEsperados(resumen: {
     .filter((m) => !m.esEfectivo && (m.cobros !== 0 || m.neto !== 0))
     .map((m) => ({ nombre: m.metodoPagoNombre, cantidad: m.cantidadCobros, neto: m.neto }));
 }
+
+export const MIN_MOTIVO_AJUSTE = 5;
+export const MAX_MOTIVO_AJUSTE = 500;
+
+export type EvaluacionAjuste = {
+  contado: number;
+  diferencia: number | null;
+  tipo: TipoDiferencia | null;
+  error: string | null;
+  payload?: { efectivoContado: number; motivo: string };
+};
+
+/**
+ * Ajuste de un cierre por el supervisor: efectivo real contado (≥0) y motivo
+ * obligatorio (5..500). El esperado no cambia; la diferencia se recalcula.
+ */
+export function evaluarAjuste(input: {
+  esperado: number;
+  contadoTexto: string;
+  motivo: string;
+}): EvaluacionAjuste {
+  const contado = parseMonto(input.contadoTexto);
+  if (input.contadoTexto.trim() === "" || !Number.isFinite(contado) || contado < 0)
+    return {
+      contado: Number.NaN,
+      diferencia: null,
+      tipo: null,
+      error:
+        input.contadoTexto.trim() === ""
+          ? "Indica el efectivo real contado."
+          : "Efectivo contado inválido.",
+    };
+  const diferencia = calcularDiferencia(input.esperado, contado);
+  const motivo = input.motivo.trim();
+  const error =
+    motivo.length > MAX_MOTIVO_AJUSTE
+      ? `El motivo admite máximo ${MAX_MOTIVO_AJUSTE} caracteres.`
+      : motivo !== "" && motivo.length < MIN_MOTIVO_AJUSTE
+        ? `Explica el motivo (al menos ${MIN_MOTIVO_AJUSTE} caracteres).`
+        : null;
+  return {
+    contado,
+    diferencia,
+    tipo: tipoDiferencia(diferencia),
+    error,
+    payload:
+      error || motivo === "" ? undefined : { efectivoContado: contado, motivo },
+  };
+}

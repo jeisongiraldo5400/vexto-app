@@ -14,9 +14,11 @@ import { type Href, useRouter } from "expo-router";
 
 import { anularMovimientoCaja, formatFechaHora } from "./adapters";
 import { AbrirCajaForm } from "./components/abrir-caja-form";
+import { AlertasCaja } from "./components/alertas-caja";
 import { MovimientoForm } from "./components/movimiento-form";
 import { MovimientosCaja } from "./components/movimientos-caja";
 import { ResumenCaja } from "./components/resumen-caja";
+import { CorteXAction } from "./components/ticket-actions";
 import { CAJA_INVALIDATE, useCajaActualQuery } from "./hooks";
 
 /** Caja del usuario: apertura si no tiene sesión; arqueo en vivo y movimientos si la tiene. */
@@ -37,6 +39,7 @@ export function CajaScreen() {
     return (
       <Screen>
         <Title subtitle="Apertura, arqueo y cierre de tu turno.">Caja</Title>
+        <AlertasCaja />
         <QueryState
           isLoading={q.isLoading}
           error={q.error}
@@ -51,6 +54,7 @@ export function CajaScreen() {
     return (
       <Screen>
         <Title subtitle="No tienes una caja abierta.">Caja</Title>
+        <AlertasCaja />
         {can("caja:abrir") ? (
           <AbrirCajaForm />
         ) : (
@@ -66,6 +70,7 @@ export function CajaScreen() {
   return (
     <Screen>
       <Title subtitle="Arqueo en vivo de tu turno.">Caja</Title>
+      <AlertasCaja />
       <Card>
         <Line bold tone="success">
           {`Caja abierta · ${sesion.usuarioNombre ?? "Tu caja"}`}
@@ -89,6 +94,7 @@ export function CajaScreen() {
         busy={q.isFetching}
         onPress={() => void q.refetch()}
       />
+      <CorteXAction sesion={sesion} resumen={resumen} />
       <ResumenCaja resumen={resumen} />
       <MovimientosCaja
         movimientos={resumen.movimientos}

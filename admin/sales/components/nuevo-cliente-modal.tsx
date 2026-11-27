@@ -51,6 +51,8 @@ export function NuevoClienteModal ({ visible, tint, onPrimary, onClose, onCreate
 
   useEffect(() => {
     if (visible) {
+      // Cada apertura del modal empieza con el formulario vacío.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setTipoDocumento('CC');
       setNumeroDocumento('');
       setNombre('');

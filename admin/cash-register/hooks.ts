@@ -7,28 +7,34 @@ import {
   puedeUsarCaja,
 } from "@/core/caja/caja-guard";
 import { ApiError } from "@/core/http/api-error";
+import { canAccess } from "@/core/permissions";
+import type { AuthUser } from "@/core/types";
 import { formatMontoInput, parseMonto } from "@/core/utils/money";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import {
   abrirCaja,
+  ajustarCierreCaja,
   cerrarCaja,
   crearMovimientoCaja,
   fetchCajaActual,
+  fetchCajaAlertas,
+  fetchCajaCategorias,
   fetchCajaResumen,
   fetchCajaSesiones,
   type CajaSesionConResumen,
   type CajaSesionesFiltros,
   type TipoMovimientoManual,
 } from "./adapters";
-import { evaluarCierre } from "./cierre";
+import { evaluarAjuste, evaluarCierre } from "./cierre";
 import { metodosDeCaja } from "./cobro";
+import { evaluarMovimiento } from "./movimiento";
+
+export { MIN_MOTIVO_MOVIMIENTO } from "./movimiento";
 
 /** Toda operación de caja cambia la sesión actual, el arqueo y el historial. */
 export const CAJA_INVALIDATE = [[...CAJA_QUERY_KEY]];
-
-export const MIN_MOTIVO_MOVIMIENTO = 3;
 
 /** Códigos con los que el backend rechaza un cierre por datos del arqueo. */
 const ERRORES_DE_ARQUEO = new Set([
@@ -143,49 +149,126 @@ export function useAbrirCajaForm() {
   };
 }
 
-/** Ingreso o retiro manual de la caja abierta. */
+/** Categorías activas de ingresos o retiros (configurables por empresa). */
+export function useCajaCategoriasQuery(tipo: TipoMovimientoManual) {
+  const empresaId = useAuthStore((s) => s.empresaId);
+  const enabled = useSessionQueryEnabled();
+  return useQuery({
+    queryKey: [...CAJA_QUERY_KEY, empresaId, "categorias", tipo],
+    queryFn: () => fetchCajaCategorias(tipo),
+    enabled,
+  });
+}
+
+/** Supervisores (`caja:ver` o `caja:aprobar`): ven las alertas de diferencias. */
+export function puedeVerAlertas(user: AuthUser | null) {
+  return canAccess(user, "caja", "caja:ver", "caja:aprobar");
+}
+
+/** Cajas cerradas sin revisar con diferencia mayor al umbral de la empresa. */
+export function useCajaAlertasQuery() {
+  const empresaId = useAuthStore((s) => s.empresaId);
+  const user = useAuthStore((s) => s.user);
+  const enabled = useSessionQueryEnabled();
+  return useQuery({
+    queryKey: [...CAJA_QUERY_KEY, empresaId, "alertas"],
+    queryFn: fetchCajaAlertas,
+    enabled: enabled && puedeVerAlertas(user),
+    staleTime: 0,
+  });
+}
+
+/**
+ * Ingreso o retiro manual de la caja abierta: categoría (o "Otro" con motivo),
+ * monto y, si no fue en efectivo, el medio. Un retiro en efectivo mayor a lo que
+ * hay en el cajón (`CAJA_EFECTIVO_INSUFICIENTE`) se explica en el formulario.
+ */
 export function useMovimientoCajaForm() {
-  const [tipo, setTipo] = useState<TipoMovimientoManual>("INGRESO");
-  const [metodoId, setMetodoId] = useState("");
+  const [tipo, setTipoState] = useState<TipoMovimientoManual>("INGRESO");
+  const [categoria, setCategoria] = useState("");
   const [amount, setAmount] = useState("");
   const [motivo, setMotivo] = useState("");
-  const monto = parseMonto(amount);
-  const error =
-    amount !== "" && !(monto > 0)
-      ? "Monto inválido."
-      : motivo !== "" && motivo.trim().length < MIN_MOTIVO_MOVIMIENTO
-        ? `El motivo debe tener al menos ${MIN_MOTIVO_MOVIMIENTO} caracteres.`
-        : null;
-  const invalid =
-    !metodoId ||
-    !(monto > 0) ||
-    motivo.trim().length < MIN_MOTIVO_MOVIMIENTO ||
-    motivo.trim().length > 500;
-  const submit = async () => {
-    const res = await crearMovimientoCaja({
-      tipo,
-      metodoPagoId: metodoId,
-      monto,
-      motivo: motivo.trim(),
-    });
-    setAmount("");
-    setMotivo("");
-    return res;
+  const [otroMedio, setOtroMedioState] = useState(false);
+  const [metodoId, setMetodoId] = useState("");
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const evaluacion = evaluarMovimiento({
+    tipo,
+    categoria,
+    montoTexto: amount,
+    motivo,
+    otroMedio,
+    metodoId,
+  });
+
+  // Las categorías dependen del tipo: al cambiarlo se elige de nuevo.
+  const setTipo = (t: TipoMovimientoManual) => {
+    if (t !== tipo) setCategoria("");
+    setTipoState(t);
+    setServerError(null);
   };
+  const setOtroMedio = (v: boolean) => {
+    setOtroMedioState(v);
+    if (!v) setMetodoId("");
+    setServerError(null);
+  };
+
+  /** Devuelve el movimiento creado, o `null` si no había efectivo suficiente. */
+  const submit = async () => {
+    if (!evaluacion.payload)
+      throw new Error(evaluacion.error ?? "Completa el movimiento.");
+    setServerError(null);
+    try {
+      const res = await crearMovimientoCaja(evaluacion.payload);
+      setAmount("");
+      setMotivo("");
+      setCategoria("");
+      return res;
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "CAJA_EFECTIVO_INSUFICIENTE") {
+        setServerError(e.message);
+        return null;
+      }
+      throw e;
+    }
+  };
+
   return {
     tipo,
     setTipo,
-    metodoId,
-    setMetodoId,
+    categoria,
+    setCategoria: (c: string) => {
+      setCategoria(c);
+      setServerError(null);
+    },
     amount,
-    setAmount,
-    monto,
+    setAmount: (v: string) => {
+      setAmount(v);
+      setServerError(null);
+    },
     motivo,
     setMotivo,
-    error,
-    invalid,
+    otroMedio,
+    setOtroMedio,
+    metodoId,
+    setMetodoId,
+    evaluacion,
+    serverError,
     submit,
   };
+}
+
+/** Ajuste de un cierre: propone el esperado y muestra la diferencia en vivo. */
+export function useAjustarCierreForm(sesionId: string, esperado: number) {
+  const [contado, setContado] = useState(() => formatMontoInput(esperado));
+  const [motivo, setMotivo] = useState("");
+  const evaluacion = evaluarAjuste({ esperado, contadoTexto: contado, motivo });
+  const submit = () => {
+    if (!evaluacion.payload)
+      throw new Error(evaluacion.error ?? "Ajuste inválido");
+    return ajustarCierreCaja(sesionId, evaluacion.payload);
+  };
+  return { contado, setContado, motivo, setMotivo, evaluacion, submit };
 }
 
 /**

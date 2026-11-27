@@ -62,6 +62,8 @@ export function PagosVentaModal({
 
   useEffect(() => {
     if (visible && activos.length > 0) {
+      // Cada apertura del cobro arranca con una línea por el total.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setLineas(createInitialPagosLineasMobile(activos, totalVenta));
       setError(null);
     }

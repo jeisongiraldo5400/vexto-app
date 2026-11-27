@@ -43,6 +43,8 @@ export default function ProductosScreen() {
     if (!almacenId && almacenes.length > 0) {
       const predeterminado = getAlmacenPredeterminado(almacenes);
       if (predeterminado) {
+        // Elige el almacén predeterminado una sola vez, cuando llegan los almacenes.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setAlmacenId(predeterminado.id);
       }
     }

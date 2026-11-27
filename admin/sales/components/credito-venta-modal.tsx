@@ -82,6 +82,7 @@ export function CreditoVentaModal({
   // Cada apertura es una venta nueva: no arrastrar cliente ni cuota de la anterior.
   useEffect(() => {
     if (visible) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setModoCliente('existente');
       setCliente(null);
       setCuotaInicial('0');
@@ -98,6 +99,7 @@ export function CreditoVentaModal({
 
   // Cada cuota inicial nueva arranca con una línea del método por defecto por el total.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLineasCuota(
       cuotaInicialNum > 0 ? createInitialPagosLineasMobile(metodosCuota, cuotaInicialNum) : [],
     );

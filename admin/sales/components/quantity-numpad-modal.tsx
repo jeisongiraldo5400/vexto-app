@@ -46,6 +46,8 @@ export function QuantityNumpadModal({ visible, product, stockDisponible, onConfi
 
   useEffect(() => {
     if (visible && productId) {
+      // Cada producto escaneado arranca la cantidad en 0.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setDigits('0');
       if (Platform.OS === 'ios') {
         void AccessibilityInfo.announceForAccessibility(

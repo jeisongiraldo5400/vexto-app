@@ -4,6 +4,7 @@ import { formatCurrency } from "@/core/format";
 import {
   TIPO_MOVIMIENTO_LABEL,
   formatFechaHora,
+  textoMovimiento,
   type CajaEgreso,
   type CajaMovimiento,
 } from "../adapters";
@@ -48,7 +49,7 @@ export function MovimientosCaja({
             <Line bold tone={m.anuladoAt ? "secondary" : "text"}>
               {`${tipo} · ${formatCurrency(m.monto)}${m.anuladoAt ? " · Anulado" : ""}`}
             </Line>
-            <Line>{m.motivo}</Line>
+            <Line>{textoMovimiento(m)}</Line>
             <Line tone="secondary">
               {`${m.metodoPagoNombre ?? "Método"} · ${formatFechaHora(m.createdAt)}`}
             </Line>

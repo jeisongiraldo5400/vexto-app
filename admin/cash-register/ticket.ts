@@ -27,12 +27,20 @@ const esc = (v: unknown) =>
 const row = (label: string, value: string, bold = false) =>
   `<tr${bold ? ' class="b"' : ""}><td>${esc(label)}</td><td class="r">${esc(value)}</td></tr>`;
 
+/** Caja abierta: el ticket es un corte X (informe parcial), no un cierre. */
+export function esCorteX(sesion: Pick<CajaSesion, "estado">): boolean {
+  return sesion.estado === "ABIERTA";
+}
+
 const section = (title: string, rows: string[]) =>
   rows.length
     ? `<h2>${esc(title)}</h2><table>${rows.join("")}</table>`
     : "";
 
-/** Comprobante de cierre de caja (HTML de 80 mm para imprimir o exportar a PDF). */
+/**
+ * Comprobante de cierre de caja (HTML de 80 mm para imprimir o exportar a PDF). Con la
+ * caja abierta genera el corte X: informe parcial sin contado, diferencia ni firmas.
+ */
 export function buildTicketCajaHtml({
   empresa,
   sesion: s,
@@ -40,7 +48,7 @@ export function buildTicketCajaHtml({
 }: TicketCajaData): string {
   const money = (n: number) => formatCurrency(n);
   const e = r.efectivo;
-  const cerrada = s.estado !== "ABIERTA";
+  const corteX = esCorteX(s);
   const esperado = s.efectivoEsperado ?? e.esperado;
 
   const cabecera = [
@@ -49,7 +57,9 @@ export function buildTicketCajaHtml({
     ...(s.sucursalNombre ? [row("Sucursal", s.sucursalNombre)] : []),
     ...(s.almacenNombre ? [row("Almacén", s.almacenNombre)] : []),
     row("Apertura", formatFechaHora(s.abiertaAt)),
-    row("Cierre", cerrada ? formatFechaHora(s.cerradaAt) : "Caja abierta"),
+    corteX
+      ? row("Generado", formatFechaHora(r.generadoAt || new Date().toISOString()))
+      : row("Cierre", formatFechaHora(s.cerradaAt)),
     ...(s.cerradaPor && s.cerradaPor !== s.usuarioId
       ? [row("Cerrada por", s.cerradaPorNombre ?? "Otro usuario")]
       : []),
@@ -63,11 +73,11 @@ export function buildTicketCajaHtml({
     row("− Reembolsos", money(e.reembolsos)),
     row("− Gastos", money(e.gastos)),
     ...(e.compras ? [row("− Compras", money(e.compras))] : []),
-    row("Efectivo esperado", money(esperado), true),
-    ...(s.efectivoContado != null
+    row(corteX ? "EFECTIVO EN CAJA" : "Efectivo esperado", money(esperado), true),
+    ...(!corteX && s.efectivoContado != null
       ? [row("Efectivo contado", money(s.efectivoContado), true)]
       : []),
-    ...(s.diferencia != null
+    ...(!corteX && s.diferencia != null
       ? [row("Diferencia", etiquetaDiferencia(s.diferencia), true)]
       : []),
   ];
@@ -120,7 +130,7 @@ export function buildTicketCajaHtml({
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Cierre de caja</title>
+<title>${corteX ? "Corte X" : "Cierre de caja"}</title>
 <style>
   @page { margin: 8mm; }
   body { font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif; font-size: 12px; color: #000; max-width: 80mm; margin: 0 auto; }
@@ -138,7 +148,7 @@ export function buildTicketCajaHtml({
 <body>
   <h1>${esc(empresa?.nombre || "Cierre de caja")}</h1>
   ${empresa?.nit ? `<p class="c">NIT ${esc(empresa.nit)}</p>` : ""}
-  <p class="c"><strong>${cerrada ? "Comprobante de cierre de caja" : "Arqueo parcial de caja"}</strong></p>
+  <p class="c"><strong>${corteX ? "CORTE X - INFORME PARCIAL" : "Comprobante de cierre de caja"}</strong></p>
   <table>${cabecera.join("")}</table>
   ${section("Efectivo", efectivo)}
   ${section("Totales por método", metodos)}
@@ -155,7 +165,19 @@ export function buildTicketCajaHtml({
         )
       : ""
   }
-  <p class="firma">Firma del cajero</p>
+  ${
+    s.ajustadaAt
+      ? nota(
+          "Ajuste del cierre",
+          `Ajustado por ${s.ajustadaPorNombre ?? "el sistema"} el ${formatFechaHora(s.ajustadaAt)}. Contado original: ${money(s.efectivoContadoOriginal ?? 0)}${s.motivoAjuste ? `. Motivo: ${s.motivoAjuste}` : ""}`,
+        )
+      : ""
+  }
+  ${
+    corteX
+      ? '<p class="c">Informe parcial: la caja sigue abierta. No reemplaza el cierre de caja.</p>'
+      : '<p class="firma">Firma del cajero</p>'
+  }
   <p class="c">Generado ${esc(formatFechaHora(new Date().toISOString()))}</p>
 </body>
 </html>`;
@@ -178,7 +200,7 @@ export async function compartirTicketCaja(data: TicketCajaData) {
   await Sharing.shareAsync(uri, {
     mimeType: "application/pdf",
     UTI: "com.adobe.pdf",
-    dialogTitle: "Cierre de caja",
+    dialogTitle: esCorteX(data.sesion) ? "Corte X" : "Cierre de caja",
   });
 }
 

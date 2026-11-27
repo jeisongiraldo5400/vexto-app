@@ -31,6 +31,8 @@ export function ClienteFormScreen() {
   const { busy, run } = useActionRunner([["clientes"]]);
 
   useEffect(() => {
+    // Carga los datos del cliente en el formulario cuando llegan del servidor.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (q.data) setValues(toClienteForm(q.data));
   }, [q.data]);
 

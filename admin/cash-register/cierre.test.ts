@@ -10,7 +10,9 @@ import {
   totalDenominaciones,
   otrosMediosEsperados,
   lineasEsperado,
+  evaluarAjuste,
 } from './cierre';
+import { evaluarMovimiento, opcionesCategoria } from './movimiento';
 import { evaluarCobro, evaluarReembolso, cobroPayload, metodosDeCaja } from './cobro';
 
 const base = { esperado: 520000, contadoTexto: '', usarDenominaciones: false, conteo: {}, observaciones: '' };
@@ -164,5 +166,53 @@ describe('cuenta del efectivo esperado', () => {
 
   it('lista los medios que no son efectivo con movimiento, para cotejarlos', () => {
     expect(otrosMediosEsperados(resumen)).toEqual([{ nombre: 'Tarjeta débito', cantidad: 2, neto: 300000 }]);
+  });
+});
+
+describe('evaluarMovimiento', () => {
+  const mov = { tipo: 'RETIRO' as const, categoria: '', montoTexto: '', motivo: '', otroMedio: false, metodoId: '' };
+
+  it('categoría obligatoria; con otra categoría el detalle es opcional y va en efectivo', () => {
+    expect(evaluarMovimiento({ ...mov, montoTexto: '5.000' }).payload).toBeUndefined();
+    expect(evaluarMovimiento({ ...mov, montoTexto: '5.000', categoria: 'Consignación' }).payload).toEqual({
+      tipo: 'RETIRO',
+      monto: 5000,
+      categoria: 'Consignación',
+    });
+  });
+
+  it('"Otro" exige motivo de al menos 3 caracteres', () => {
+    const otro = { ...mov, montoTexto: '5.000', categoria: 'Otro' };
+    expect(evaluarMovimiento(otro)).toMatchObject({ esOtro: true, error: null, payload: undefined });
+    expect(evaluarMovimiento({ ...otro, motivo: 'ab' }).error).toBe('Escribe cuál fue (al menos 3 caracteres).');
+    expect(evaluarMovimiento({ ...otro, motivo: ' Taxi ' }).payload).toMatchObject({ categoria: 'Otro', motivo: 'Taxi' });
+  });
+
+  it('un detalle corto o un monto inválido no se envían', () => {
+    expect(evaluarMovimiento({ ...mov, montoTexto: '5.000', categoria: 'X', motivo: 'ab' }).error).toBe('El detalle debe tener al menos 3 caracteres.');
+    expect(evaluarMovimiento({ ...mov, montoTexto: '0', categoria: 'X' })).toMatchObject({ error: 'Monto inválido.', payload: undefined });
+    expect(evaluarMovimiento({ ...mov, montoTexto: '1', categoria: 'X', motivo: 'a'.repeat(501) }).error).toBe('Máximo 500 caracteres.');
+  });
+
+  it('"No fue en efectivo" exige el medio y lo envía', () => {
+    const otroMedio = { ...mov, montoTexto: '5.000', categoria: 'X', otroMedio: true };
+    expect(evaluarMovimiento(otroMedio).payload).toBeUndefined();
+    expect(evaluarMovimiento({ ...otroMedio, metodoId: 'nequi' }).payload).toMatchObject({ metodoPagoId: 'nequi' });
+  });
+
+  it('opciones: las configuradas y "Otro" una sola vez, al final', () => {
+    expect(opcionesCategoria(['Luz', 'otro']).map((o) => o.id)).toEqual(['Luz', 'Otro']);
+  });
+});
+
+describe('evaluarAjuste', () => {
+  it('diferencia en vivo y motivo obligatorio de 5 a 500 caracteres', () => {
+    expect(evaluarAjuste({ esperado: 520000, contadoTexto: '', motivo: '' })).toMatchObject({ diferencia: null, error: 'Indica el efectivo real contado.' });
+    expect(evaluarAjuste({ esperado: 520000, contadoTexto: '-1', motivo: '' }).payload).toBeUndefined();
+    const sinMotivo = evaluarAjuste({ esperado: 520000, contadoTexto: '500.000', motivo: '' });
+    expect(sinMotivo).toMatchObject({ diferencia: -20000, tipo: 'faltante', error: null, payload: undefined });
+    expect(evaluarAjuste({ esperado: 520000, contadoTexto: '500.000', motivo: 'malo' }).error).toBe('Explica el motivo (al menos 5 caracteres).');
+    expect(evaluarAjuste({ esperado: 520000, contadoTexto: '500.000', motivo: 'x'.repeat(501) }).payload).toBeUndefined();
+    expect(evaluarAjuste({ esperado: 520000, contadoTexto: '520.000', motivo: ' Digitó mal ' }).payload).toEqual({ efectivoContado: 520000, motivo: 'Digitó mal' });
   });
 });
