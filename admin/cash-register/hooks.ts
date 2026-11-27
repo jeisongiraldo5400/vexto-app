@@ -7,7 +7,7 @@ import {
   puedeUsarCaja,
 } from "@/core/caja/caja-guard";
 import { ApiError } from "@/core/http/api-error";
-import { parseMonto } from "@/core/utils/money";
+import { formatMontoInput, parseMonto } from "@/core/utils/money";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -22,7 +22,7 @@ import {
   type CajaSesionesFiltros,
   type TipoMovimientoManual,
 } from "./adapters";
-import { evaluarCierre, type ConteoDenominaciones } from "./cierre";
+import { evaluarCierre } from "./cierre";
 import { metodosDeCaja } from "./cobro";
 
 /** Toda operación de caja cambia la sesión actual, el arqueo y el historial. */
@@ -194,22 +194,18 @@ export function useMovimientoCajaForm() {
  * el formulario para corregir sin perder lo contado.
  */
 export function useCerrarCajaForm(sesionId: string, esperado: number) {
-  const [contado, setContado] = useState("");
-  const [usarDenominaciones, setUsarDenominaciones] = useState(false);
-  const [conteo, setConteo] = useState<ConteoDenominaciones>({});
+  // Arranca con lo que calculó el sistema; el cajero solo lo cambia si al contar hay diferencia.
+  const [contado, setContado] = useState(() => formatMontoInput(esperado));
   const [observaciones, setObservaciones] = useState("");
   const [serverError, setServerError] = useState<string | null>(null);
 
   const evaluacion = evaluarCierre({
     esperado,
     contadoTexto: contado,
-    usarDenominaciones,
-    conteo,
+    usarDenominaciones: false,
+    conteo: {},
     observaciones,
   });
-
-  const setCantidad = (valor: number, cantidad: string) =>
-    setConteo((c) => ({ ...c, [valor]: cantidad }));
 
   /** Devuelve la caja cerrada, o `null` si el backend rechazó el arqueo. */
   const submit = async (): Promise<CajaSesionConResumen | null> => {
@@ -234,10 +230,6 @@ export function useCerrarCajaForm(sesionId: string, esperado: number) {
   return {
     contado,
     setContado,
-    usarDenominaciones,
-    setUsarDenominaciones,
-    conteo,
-    setCantidad,
     observaciones,
     setObservaciones,
     evaluacion,

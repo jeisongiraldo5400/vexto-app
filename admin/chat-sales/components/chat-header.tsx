@@ -13,7 +13,7 @@ export function ChatHeader ({ c, showClear, onClear }: Props) {
       <View style={{ flex: 1 }}>
         <Text style={[styles.headerTitle, { color: c.text }]}>Venta por Chat</Text>
         <Text style={[styles.headerSubtitle, { color: c.textSecondary }]}>
-          Escribe lo que vendiste en lenguaje natural
+          Venta guiada paso a paso
         </Text>
       </View>
       {showClear && (

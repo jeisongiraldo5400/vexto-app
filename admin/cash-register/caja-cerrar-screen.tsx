@@ -2,7 +2,6 @@ import { useAuthStore } from "@/admin/auth/store/auth-store";
 import {
   ActionButton,
   Card,
-  Chips,
   Field,
   Heading,
   Line,
@@ -19,18 +18,12 @@ import {
   type CajaResumen,
   type CajaSesion,
 } from "./adapters";
-import { etiquetaDiferencia } from "./cierre";
-import { DenominacionesInput } from "./components/denominaciones-input";
+import { etiquetaDiferencia, lineasEsperado, otrosMediosEsperados } from "./cierre";
 import {
   CAJA_INVALIDATE,
   useCajaResumenQuery,
   useCerrarCajaForm,
 } from "./hooks";
-
-const MODOS = [
-  { value: "total", label: "Total contado" },
-  { value: "denominaciones", label: "Por denominaciones" },
-];
 
 const TONO = { cuadrada: "success", sobrante: "warning", faltante: "error" } as const;
 
@@ -90,7 +83,7 @@ function CerrarCaja({
 
   return (
     <Screen>
-      <Title subtitle="Cuenta el efectivo y compáralo con lo esperado.">
+      <Title subtitle="El sistema ya sumó el efectivo; cámbialo solo si al contar te sobra o te falta.">
         Cerrar caja
       </Title>
       {forzado ? (
@@ -101,29 +94,39 @@ function CerrarCaja({
       <Card>
         <Line>{`Cajero: ${sesion.usuarioNombre ?? "—"}`}</Line>
         <Line>{`Apertura: ${formatFechaHora(sesion.abiertaAt)}`}</Line>
-        <Line>{`Base inicial: ${formatCurrency(resumen.baseInicial)}`}</Line>
-        <Line bold>{`Efectivo esperado: ${formatCurrency(esperado)}`}</Line>
       </Card>
 
+      <Heading>Efectivo que debe haber en el cajón</Heading>
+      <Card>
+        {lineasEsperado(resumen).map((l) => (
+          <Line key={l.label}>{`${l.signo} ${l.label}: ${formatCurrency(l.valor)}`}</Line>
+        ))}
+        <Line bold>{`= Efectivo esperado: ${formatCurrency(esperado)}`}</Line>
+      </Card>
+
+      {otrosMediosEsperados(resumen).length > 0 ? (
+        <>
+          <Heading>Otros medios (compáralos con el datáfono o el banco)</Heading>
+          <Card>
+            {otrosMediosEsperados(resumen).map((m) => (
+              <Line key={m.nombre}>
+                {`${m.nombre} (${m.cantidad} ${m.cantidad === 1 ? "cobro" : "cobros"}): ${formatCurrency(m.neto)}`}
+              </Line>
+            ))}
+          </Card>
+        </>
+      ) : null}
+
       <Heading>Efectivo contado</Heading>
-      <Chips
-        options={MODOS}
-        value={form.usarDenominaciones ? "denominaciones" : "total"}
-        onChange={(v) => form.setUsarDenominaciones(v === "denominaciones")}
+      <Field
+        label="Efectivo contado"
+        kind="money"
+        value={form.contado}
+        onChange={form.setContado}
       />
-      {form.usarDenominaciones ? (
-        <DenominacionesInput
-          conteo={form.conteo}
-          onCantidad={form.setCantidad}
-        />
-      ) : (
-        <Field
-          label="Efectivo contado"
-          kind="money"
-          value={form.contado}
-          onChange={form.setContado}
-        />
-      )}
+      <Line tone="secondary">
+        Total del dinero del cajón. Viene con lo calculado por el sistema: cámbialo si al contar te sobra o te falta.
+      </Line>
 
       {ev.diferencia != null && ev.tipo ? (
         <Card>
@@ -132,6 +135,11 @@ function CerrarCaja({
           <Line bold tone={TONO[ev.tipo]}>
             {`Diferencia: ${etiquetaDiferencia(ev.diferencia)}`}
           </Line>
+          {resumen.baseInicial > 0 && ev.contado > resumen.baseInicial ? (
+            <Line tone="secondary">
+              {`Si dejas la base de ${formatCurrency(resumen.baseInicial)} en el cajón, entregas ${formatCurrency(ev.contado - resumen.baseInicial)}.`}
+            </Line>
+          ) : null}
         </Card>
       ) : null}
 

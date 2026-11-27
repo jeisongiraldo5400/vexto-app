@@ -152,9 +152,10 @@ describe('pantalla de caja', () => {
 describe('cierre de caja', () => {
   it('diferencia en vivo; con faltante exige observaciones y luego cierra', async () => {
     const view = render(withQuery(<CajaCerrarScreen />));
-    await waitFor(() => view.getByText('Efectivo esperado: $520.000'));
-    view.changeText({ placeholder: 'Efectivo contado' }, '520.000');
+    await waitFor(() => view.getByText('= Efectivo esperado: $520.000'));
+    // Sin escribir nada ya propone lo calculado por el sistema: la caja cuadra.
     view.getByText('Diferencia: Caja cuadrada');
+    view.getByText('+ Base inicial: $100.000');
     view.changeText({ placeholder: 'Efectivo contado' }, '500.000');
     view.getByText('Diferencia: Faltante $20.000');
     view.getByText('Explica la diferencia en las observaciones.');
@@ -169,27 +170,15 @@ describe('cierre de caja', () => {
     });
   });
 
-  it('por denominaciones suma solo y envía el desglose', async () => {
+  it('solo pide el total contado: no hay modo por denominaciones', async () => {
     const view = render(withQuery(<CajaCerrarScreen />));
-    await waitFor(() => view.getByText('Por denominaciones'));
-    view.press('Por denominaciones');
-    view.changeText({ accessibilityLabel: 'Cantidad de billetes de $100.000' }, '5');
-    view.changeText({ accessibilityLabel: 'Cantidad de billetes de $20.000' }, '1');
-    view.getByText('Total contado: $520.000');
-    view.getByText('Diferencia: Caja cuadrada');
-    view.press(view.queryAllByText('Cerrar caja').at(-1)!);
-    confirmLast();
-    await waitFor(() =>
-      expect(apiFetch).toHaveBeenCalledWith('caja/sesiones/s1/cerrar', {
-        method: 'POST',
-        body: { efectivoContado: 520000, denominaciones: [{ valor: 100000, cantidad: 5 }, { valor: 20000, cantidad: 1 }] },
-      }),
-    );
+    await waitFor(() => view.getByText('= Efectivo esperado: $520.000'));
+    expect(view.queryAllByText('Por denominaciones')).toHaveLength(0);
   });
 
   it('CAJA_OBSERVACIONES_REQUERIDAS del backend se muestra en el formulario, sin navegar', async () => {
     const view = render(withQuery(<CajaCerrarScreen />));
-    await waitFor(() => view.getByText('Efectivo esperado: $520.000'));
+    await waitFor(() => view.getByText('= Efectivo esperado: $520.000'));
     apiFetch.mockRejectedValueOnce(new ApiError(400, 'Hay diferencia', { code: 'CAJA_OBSERVACIONES_REQUERIDAS' }));
     view.changeText({ placeholder: 'Efectivo contado' }, '520.000');
     view.press(view.queryAllByText('Cerrar caja').at(-1)!);
@@ -200,7 +189,7 @@ describe('cierre de caja', () => {
 
   it('CAJA_DENOMINACIONES_NO_COINCIDEN también se explica en el formulario', async () => {
     const view = render(withQuery(<CajaCerrarScreen />));
-    await waitFor(() => view.getByText('Efectivo esperado: $520.000'));
+    await waitFor(() => view.getByText('= Efectivo esperado: $520.000'));
     apiFetch.mockRejectedValueOnce(new ApiError(400, 'No coincide', { code: 'CAJA_DENOMINACIONES_NO_COINCIDEN' }));
     view.changeText({ placeholder: 'Efectivo contado' }, '520.000');
     view.press(view.queryAllByText('Cerrar caja').at(-1)!);

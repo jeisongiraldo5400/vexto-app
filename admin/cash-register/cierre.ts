@@ -143,3 +143,47 @@ export function evaluarCierre(input: {
         },
   };
 }
+
+export type LineaEsperado = { label: string; valor: number; signo: "+" | "−" };
+
+/** Cuenta del efectivo esperado; omite las líneas en 0 salvo la base y los cobros. */
+export function lineasEsperado(resumen: {
+  baseInicial: number;
+  efectivo: {
+    cobros: number;
+    ingresos: number;
+    retiros: number;
+    reembolsos: number;
+    gastos: number;
+    compras: number;
+  };
+}): LineaEsperado[] {
+  const e = resumen.efectivo;
+  const opcionales: LineaEsperado[] = [
+    { label: "Ingresos de efectivo", valor: e.ingresos, signo: "+" },
+    { label: "Retiros", valor: e.retiros, signo: "−" },
+    { label: "Reembolsos en efectivo", valor: e.reembolsos, signo: "−" },
+    { label: "Gastos en efectivo", valor: e.gastos, signo: "−" },
+    { label: "Compras en efectivo", valor: e.compras, signo: "−" },
+  ];
+  return [
+    { label: "Base inicial", valor: resumen.baseInicial, signo: "+" },
+    { label: "Cobros en efectivo", valor: e.cobros, signo: "+" },
+    ...opcionales.filter((l) => l.valor !== 0),
+  ];
+}
+
+/** Neto que debe reportar cada medio que no es efectivo (datáfono, Nequi…), para cotejarlo. */
+export function otrosMediosEsperados(resumen: {
+  porMetodo: {
+    metodoPagoNombre: string;
+    esEfectivo: boolean;
+    cobros: number;
+    cantidadCobros: number;
+    neto: number;
+  }[];
+}): { nombre: string; cantidad: number; neto: number }[] {
+  return resumen.porMetodo
+    .filter((m) => !m.esEfectivo && (m.cobros !== 0 || m.neto !== 0))
+    .map((m) => ({ nombre: m.metodoPagoNombre, cantidad: m.cantidadCobros, neto: m.neto }));
+}

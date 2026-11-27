@@ -8,6 +8,8 @@ import {
   evaluarCierre,
   tipoDiferencia,
   totalDenominaciones,
+  otrosMediosEsperados,
+  lineasEsperado,
 } from './cierre';
 import { evaluarCobro, evaluarReembolso, cobroPayload, metodosDeCaja } from './cobro';
 
@@ -137,5 +139,30 @@ describe('cobros y reembolsos', () => {
 
   it('descarta los métodos que el backend no acepta para mover dinero', () => {
     expect(metodosDeCaja([cash, nequi, { id: 'c', nombre: 'Crédito', codigo: 'credito' }, { id: 's', nombre: 'Separado', codigo: 'separado' }]).map((m) => m.id)).toEqual(['cash', 'nequi']);
+  });
+});
+
+describe('cuenta del efectivo esperado', () => {
+  const resumen = {
+    baseInicial: 130000,
+    efectivo: { cobros: 5000000, ingresos: 0, retiros: 20000, reembolsos: 0, gastos: 0, compras: 0 },
+    totales: { cobros: 5300000 },
+    porMetodo: [
+      { metodoPagoNombre: 'Efectivo', esEfectivo: true, cobros: 5000000, cantidadCobros: 3, neto: 5000000 },
+      { metodoPagoNombre: 'Tarjeta débito', esEfectivo: false, cobros: 300000, cantidadCobros: 2, neto: 300000 },
+      { metodoPagoNombre: 'Nequi', esEfectivo: false, cobros: 0, cantidadCobros: 0, neto: 0 },
+    ],
+  };
+
+  it('suma base y cobros y solo muestra los movimientos que no están en 0', () => {
+    expect(lineasEsperado(resumen)).toEqual([
+      { label: 'Base inicial', valor: 130000, signo: '+' },
+      { label: 'Cobros en efectivo', valor: 5000000, signo: '+' },
+      { label: 'Retiros', valor: 20000, signo: '−' },
+    ]);
+  });
+
+  it('lista los medios que no son efectivo con movimiento, para cotejarlos', () => {
+    expect(otrosMediosEsperados(resumen)).toEqual([{ nombre: 'Tarjeta débito', cantidad: 2, neto: 300000 }]);
   });
 });
