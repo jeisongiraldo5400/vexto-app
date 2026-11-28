@@ -1,9 +1,9 @@
 import { useAuthStore } from "@/admin/auth/store/auth-store";
+import { HeaderAction } from "@/components/ui/header-action";
+import { EmptyState } from "@/components/ui/design";
 import {
   ActionButton,
-  Card,
   Field,
-  Line,
   Pager,
   QueryState,
   Screen,
@@ -14,7 +14,8 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { type Href, useRouter } from "expo-router";
 import { useState } from "react";
 
-import { CLIENTES_PAGE_SIZE, nombreCliente } from "./adapters";
+import { CLIENTES_PAGE_SIZE } from "./adapters";
+import { ClienteRow } from "./components/cliente-row";
 import { useClientesQuery } from "./hooks";
 
 export function ClientesListScreen() {
@@ -39,9 +40,9 @@ export function ClientesListScreen() {
         }}
       />
       {can("clientes:crear") && (
-        <ActionButton
+        <HeaderAction
           label="Nuevo cliente"
-          variant="primary"
+          icon="person-add-alt-1"
           onPress={() => router.push("/(app)/clientes/nuevo" as Href)}
         />
       )}
@@ -49,26 +50,24 @@ export function ClientesListScreen() {
         isLoading={q.isLoading}
         error={q.error}
         onRetry={() => void q.refetch()}
-        empty={!q.isLoading && items.length === 0 && "No hay clientes."}
       />
+      {!q.isLoading && !q.error && items.length === 0 ? (
+        <EmptyState
+          icon="people-outline"
+          title="No hay clientes."
+          subtitle={search.trim() ? "Prueba con otro nombre o documento." : undefined}
+        />
+      ) : null}
       {items.map((cl) => (
-        <Card
+        <ClienteRow
           key={cl.id}
-          label={nombreCliente(cl)}
+          cliente={cl}
           onPress={
             can("clientes:editar")
               ? () => router.push(`/(app)/clientes/${cl.id}` as Href)
               : undefined
           }
-        >
-          <Line bold>{nombreCliente(cl)}</Line>
-          <Line tone="secondary">{`${cl.tipoDocumento} ${cl.numeroDocumento}`}</Line>
-          {cl.telefono || cl.email ? (
-            <Line tone="secondary">
-              {[cl.telefono, cl.email].filter(Boolean).join(" · ")}
-            </Line>
-          ) : null}
-        </Card>
+        />
       ))}
       {(q.data?.total ?? 0) > CLIENTES_PAGE_SIZE && (
         <Pager

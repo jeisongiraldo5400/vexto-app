@@ -1,5 +1,12 @@
 import type { AuthUser } from "./types";
 
+/** Administrador de la empresa (mismo criterio que `esRolAdministradorTenant` del backend). */
+export function esRolAdministrador(user: AuthUser | null | undefined): boolean {
+  return ["admin", "administrador", "super_admin"].includes(
+    (user?.rol?.codigo ?? "").trim().toLowerCase(),
+  );
+}
+
 export function canAccess(
   user: AuthUser | null,
   module: string,
@@ -43,12 +50,17 @@ export const CAJA_PERMISOS = [
 
 export function canOpenPath(user: AuthUser | null, path: string) {
   const [first, second] = segments(path);
-  // Caja: opt-in por empresa. El cierre exige `caja:cerrar`; el resto, cualquier permiso.
+  // Caja: opt-in por empresa. El cierre exige `caja:cerrar`; entregar efectivo a otra
+  // caja, `caja:movimientos` o `caja:cerrar`; el resto, cualquier permiso.
   if (first === "caja")
     return canAccess(
       user,
       "caja",
-      ...(second === "cerrar" ? ["caja:cerrar"] : CAJA_PERMISOS),
+      ...(second === "cerrar"
+        ? ["caja:cerrar"]
+        : second === "entregar"
+          ? ["caja:movimientos", "caja:cerrar"]
+          : CAJA_PERMISOS),
     );
   // Historial de ventas: GET /ventas acepta ventas:ver o pos:ver.
   if (first === "ventas")
@@ -64,6 +76,9 @@ export function canOpenPath(user: AuthUser | null, path: string) {
     return canAccess(user, module, permission);
   }
   if (first === "perfil") return !!user;
+  // Balance general: solo administradores con reportes:ver (lo exige también el backend).
+  if (first === "balance")
+    return esRolAdministrador(user) && canAccess(user, "reportes", "reportes:ver");
   if (first === "inventario")
     return second === "movimiento"
       ? canAccess(user, "inventario", "inventario:crear", "inventario:editar")
@@ -75,8 +90,9 @@ export function canOpenPath(user: AuthUser | null, path: string) {
   if (path.includes("reparaci"))
     return canAccess(user, "reparaciones", "reparaciones:ver");
   if (path.includes("gastos")) return canAccess(user, "finanzas", "gastos:ver");
+  // Solo para empresas con el módulo "Venta por chat" contratado (no basta con el POS).
   if (path.includes("chat-venta"))
-    return canAccess(user, "pos", "ventas:crear", "pos:crear");
+    return canAccess(user, "chat_ventas", "ventas:crear", "pos:crear");
   if (path.endsWith("/venta"))
     return canAccess(user, "pos", "ventas:crear", "pos:crear");
   return true;

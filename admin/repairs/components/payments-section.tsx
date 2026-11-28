@@ -1,15 +1,18 @@
 import { ChoiceField } from "@/admin/repairs/choice-field";
 import type { PaymentForm } from "@/admin/repairs/hooks";
-import { formatCurrency } from "@/core/format";
+import { Badge, Divider, InfoRow, SectionCard } from "@/components/ui/design";
+import { formatCurrency, formatDateLabel } from "@/core/format";
 import { View } from "react-native";
 import {
   RButton,
   RField,
-  RHeading,
+  RItem,
+  RSubheading,
   RText,
   useRepairDetailCtx,
   type SectionProps,
 } from "./repair-ui";
+import { miscLabel, miscTone } from "./repair-status";
 
 /** Saldo, pagos registrados (con reversión) y nuevo abono. */
 export function PaymentsSection({
@@ -20,18 +23,48 @@ export function PaymentsSection({
 }: SectionProps & { form: PaymentForm }) {
   const { can } = useRepairDetailCtx();
   if (!can("pagos:ver", "pagos")) return null;
+  const pendiente = o.saldo?.pendiente;
   return (
-    <>
-      <RHeading>Cobros</RHeading>
-      <RText>
-        {`Total: ${o.saldo?.total != null ? formatCurrency(o.saldo.total) : "Sin aprobar"} · Pagado: ${formatCurrency(o.saldo?.pagado ?? 0)} · Saldo: ${o.saldo?.pendiente != null ? formatCurrency(o.saldo.pendiente) : "—"}`}
-      </RText>
+    <SectionCard title="Cobros" icon="payments">
+      <InfoRow
+        label="Total"
+        value={o.saldo?.total != null ? formatCurrency(o.saldo.total) : "Sin aprobar"}
+      />
+      <InfoRow
+        label="Pagado"
+        value={formatCurrency(o.saldo?.pagado ?? 0)}
+        tone="success"
+      />
+      <Divider />
+      <InfoRow
+        label="Saldo"
+        value={pendiente != null ? formatCurrency(pendiente) : "—"}
+        tone={pendiente != null && pendiente > 0 ? "warning" : undefined}
+        big
+      />
+      {(o.pagos ?? []).length > 0 ? <RSubheading>Pagos registrados</RSubheading> : null}
       {(o.pagos ?? []).map((p) => (
-        <View key={p.id}>
-          <RText>{`${formatCurrency(Number(p.monto))} · ${p.estado}`}</RText>
+        <RItem key={p.id}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+            }}
+          >
+            <View>
+              <RText bold>{formatCurrency(Number(p.monto))}</RText>
+              {p.fecha_pago ? (
+                <RText tone="secondary">{formatDateLabel(p.fecha_pago)}</RText>
+              ) : null}
+            </View>
+            <Badge label={miscLabel(p.estado)} tone={miscTone(p.estado)} />
+          </View>
           {can("pagos:editar", "pagos") && p.estado === "completado" && (
             <RButton
               label="Revertir pago"
+              variant="danger"
               action={() => form.revert(p.id)}
               confirm={{
                 title: "Revertir pago",
@@ -39,10 +72,12 @@ export function PaymentsSection({
               }}
             />
           )}
-        </View>
+        </RItem>
       ))}
       {can("pagos:crear", "pagos") && !closed && (
         <>
+          <Divider />
+          <RSubheading>Nuevo abono</RSubheading>
           <ChoiceField
             label="Método"
             value={form.method}
@@ -63,19 +98,25 @@ export function PaymentsSection({
                 onChange={form.setReceived}
                 kind="money"
               />
-              {form.cobro.error ? <RText>{form.cobro.error}</RText> : null}
+              {form.cobro.error ? <RText tone="error">{form.cobro.error}</RText> : null}
               {form.cobro.cambio != null ? (
-                <RText>{`Cambio: ${formatCurrency(form.cobro.cambio)}`}</RText>
+                <InfoRow
+                  label="Cambio"
+                  value={formatCurrency(form.cobro.cambio)}
+                  tone="success"
+                  bold
+                />
               ) : null}
             </>
           ) : null}
           <RButton
             label="Registrar pago"
+            variant="primary"
             action={form.pay}
             disabled={form.invalid}
           />
         </>
       )}
-    </>
+    </SectionCard>
   );
 }

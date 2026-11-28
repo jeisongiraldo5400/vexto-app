@@ -18,7 +18,9 @@ export function Link({ children, href }: { children?: ReactNode; href: string })
 function navigator(name: string) {
   const Nav = ({ children, screenOptions }: { children?: ReactNode; screenOptions?: unknown }) =>
     createElement(name, { screenOptions }, children);
-  const Screen = (props: { name: string; options?: unknown }) => createElement(`${name}.Screen`, props);
+  // Renderiza headerRight para que las pruebas puedan tocar las acciones del encabezado.
+  const Screen = (props: { name?: string; options?: { headerRight?: () => ReactNode } }) =>
+    createElement(`${name}.Screen`, props, props.options?.headerRight?.() ?? null);
   Screen.displayName = `${name}.Screen`;
   Nav.Screen = Screen;
   return Nav;

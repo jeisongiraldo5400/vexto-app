@@ -1,16 +1,20 @@
 import { formatFechaHora } from "@/admin/cash-register/adapters";
-import { Card, Line } from "@/components/ui/kit";
+import { Badge, IconTile, type IconName, type Tone, useTone } from "@/components/ui/design";
+import { useThemeColors } from "@/components/ui/kit";
+import { Radius, Spacing, cardElevationShadow } from "@/constants/theme";
+import { Text, View } from "react-native";
 
-import { TIPO_LABEL, cantidadConSigno, type Movimiento } from "../adapters";
+import { TIPO_LABEL, cantidadConSigno, type Movimiento, type TipoMovimiento } from "../adapters";
 
-const TONO = {
-  entrada: "success",
-  devolucion: "success",
-  salida: "error",
-  venta: "error",
-  ajuste: "warning",
-  transferencia: "text",
-} as const;
+/** Icono y tono por tipo: entradas en verde, salidas en rojo, ajustes en ámbar. */
+const ESTILO: Record<TipoMovimiento, { icon: IconName; tone: Tone }> = {
+  entrada: { icon: "south-west", tone: "success" },
+  devolucion: { icon: "assignment-return", tone: "success" },
+  salida: { icon: "north-east", tone: "error" },
+  venta: { icon: "point-of-sale", tone: "error" },
+  ajuste: { icon: "tune", tone: "warning" },
+  transferencia: { icon: "sync-alt", tone: "info" },
+};
 
 export function MovimientoCard({
   m,
@@ -19,6 +23,9 @@ export function MovimientoCard({
   m: Movimiento;
   usuarioActualId: string | null;
 }) {
+  const c = useThemeColors();
+  const estilo = ESTILO[m.tipo] ?? { icon: "swap-vert", tone: "neutral" };
+  const t = useTone(estilo.tone);
   const usuario =
     m.usuarioNombre ?? (m.usuarioId && m.usuarioId === usuarioActualId ? "Tú" : null);
   const destino =
@@ -26,26 +33,49 @@ export function MovimientoCard({
       ? ` → ${m.almacenDestinoNombre}`
       : "";
   return (
-    <Card>
-      <Line bold tone={TONO[m.tipo] ?? "text"}>
-        {`${TIPO_LABEL[m.tipo] ?? m.tipo} · ${cantidadConSigno(m)}`}
-      </Line>
-      <Line bold>{m.productoNombre}</Line>
-      <Line tone="secondary">
-        {`${m.almacenNombre ?? "Almacén"}${destino} · ${m.cantidadAnterior} → ${m.cantidadNueva}`}
-      </Line>
-      {destino && m.cantidadAnteriorDestino != null && m.cantidadNuevaDestino != null ? (
-        <Line tone="secondary">
-          {`Destino: ${m.cantidadAnteriorDestino} → ${m.cantidadNuevaDestino}`}
-        </Line>
-      ) : null}
-      {m.observaciones ? <Line>{m.observaciones}</Line> : null}
-      {m.referenciaNumero ? (
-        <Line tone="secondary">{`Referencia ${m.referenciaNumero}`}</Line>
-      ) : null}
-      <Line tone="secondary">
-        {`${formatFechaHora(m.createdAt)}${usuario ? ` · ${usuario}` : ""}`}
-      </Line>
-    </Card>
+    <View
+      style={[
+        cardElevationShadow(),
+        {
+          flexDirection: "row",
+          gap: 12,
+          padding: Spacing.md + 2,
+          borderRadius: Radius.lg,
+          borderWidth: 1,
+          borderColor: c.cardBorder,
+          backgroundColor: c.card,
+        },
+      ]}
+    >
+      <IconTile icon={estilo.icon} tone={estilo.tone} size={42} />
+      <View style={{ flex: 1, gap: 3 }}>
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+          <Text style={{ flex: 1, color: c.text, fontSize: 16, fontWeight: "700" }} numberOfLines={2}>
+            {m.productoNombre}
+          </Text>
+          <Text style={{ color: t.fg, fontSize: 17, fontWeight: "800" }}>{cantidadConSigno(m)}</Text>
+        </View>
+        <Text style={{ color: c.textSecondary, fontSize: 13 }}>
+          {`${m.almacenNombre ?? "Almacén"}${destino} · ${m.cantidadAnterior} → ${m.cantidadNueva}`}
+        </Text>
+        {destino && m.cantidadAnteriorDestino != null && m.cantidadNuevaDestino != null ? (
+          <Text style={{ color: c.textSecondary, fontSize: 13 }}>
+            {`Destino: ${m.cantidadAnteriorDestino} → ${m.cantidadNuevaDestino}`}
+          </Text>
+        ) : null}
+        {m.observaciones ? (
+          <Text style={{ color: c.text, fontSize: 14, lineHeight: 19 }}>{m.observaciones}</Text>
+        ) : null}
+        {m.referenciaNumero ? (
+          <Text style={{ color: c.textSecondary, fontSize: 13 }}>{`Referencia ${m.referenciaNumero}`}</Text>
+        ) : null}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4, flexWrap: "wrap" }}>
+          <Badge label={TIPO_LABEL[m.tipo] ?? m.tipo} tone={estilo.tone} />
+          <Text style={{ color: c.textMuted, fontSize: 12, flexShrink: 1 }}>
+            {`${formatFechaHora(m.createdAt)}${usuario ? ` · ${usuario}` : ""}`}
+          </Text>
+        </View>
+      </View>
+    </View>
   );
 }

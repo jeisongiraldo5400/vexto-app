@@ -5,10 +5,14 @@ import {
 } from "@/admin/cash-register/components/cobro-fields";
 import { useMetodosCaja } from "@/admin/cash-register/hooks";
 import {
+  HeroCard,
+  HeroLine,
+  InfoRow,
+  SectionCard,
+} from "@/components/ui/design";
+import {
   ActionButton,
-  Card,
   Field,
-  Heading,
   Line,
   QueryState,
   Screen,
@@ -24,6 +28,7 @@ import {
   retirarSeparado,
   type Separado,
 } from "./adapters";
+import { SeparadoItems } from "./components/separado-items";
 import {
   SEPARADOS_INVALIDATE,
   useAbonoSeparadoForm,
@@ -53,43 +58,71 @@ function SeparadoDetail({ separado: s }: { separado: Separado }) {
   const { busy, run } = useActionRunner(SEPARADOS_INVALIDATE);
   const metodos = useMetodosCaja();
   const activo = s.estado === "pendiente";
+  const cancelado = s.estado === "cancelado";
   const abonado = Math.max(0, s.total - s.saldoPendiente);
   const abono = useAbonoSeparadoForm(s.id, s.saldoPendiente, metodos.options);
   const cancelar = useCancelarSeparadoForm(s.id, abonado);
 
   return (
     <Screen>
-      <Card>
-        <Line bold>
-          {`${s.numeroSeparado ?? "Separado"} · ${ESTADO_SEPARADO_LABEL[s.estado] ?? s.estado}`}
-        </Line>
-        <Line>{`Cliente: ${s.clienteNombre ?? "—"}`}</Line>
-        <Line>{`Almacén: ${s.almacenNombre ?? "—"}`}</Line>
-        <Line>{`Retiro hasta: ${formatDateLabel(s.fechaLimiteRetiro ?? "")}`}</Line>
-        <Line bold>{`Total: ${formatCurrency(s.total)}`}</Line>
-        <Line>{`Anticipo: ${formatCurrency(s.anticipo)}`}</Line>
-        <Line>{`Abonado: ${formatCurrency(abonado)}`}</Line>
-        <Line bold tone={s.saldoPendiente > 0 ? "warning" : "success"}>
-          {`Saldo: ${formatCurrency(s.saldoPendiente)}`}
-        </Line>
-        {s.estado === "cancelado" && s.observacionesCancelacion ? (
-          <Line tone="error">{`Motivo de cancelación: ${s.observacionesCancelacion}`}</Line>
-        ) : null}
-      </Card>
+      <HeroCard
+        eyebrow={s.numeroSeparado ?? "Separado"}
+        title={
+          cancelado
+            ? "Separado cancelado"
+            : s.saldoPendiente > 0
+              ? "Saldo pendiente"
+              : "Pagado por completo"
+        }
+        amount={formatCurrency(
+          !cancelado && s.saldoPendiente > 0 ? s.saldoPendiente : s.total,
+        )}
+        badge={ESTADO_SEPARADO_LABEL[s.estado] ?? s.estado}
+        tone={cancelado ? "error" : "brand"}
+      >
+        <HeroLine icon="account-balance-wallet">
+          {`Total ${formatCurrency(s.total)} · Abonado ${formatCurrency(abonado)}`}
+        </HeroLine>
+        <HeroLine icon="event">
+          {`Retiro hasta ${formatDateLabel(s.fechaLimiteRetiro ?? "")}`}
+        </HeroLine>
+      </HeroCard>
 
-      <Heading>Productos</Heading>
-      {s.items.map((i, idx) => (
-        <Line key={`${i.productoId}-${idx}`}>
-          {`${i.productoNombre ?? i.productoId} × ${i.cantidad}` +
-            (i.precioUnitario != null
-              ? ` · ${formatCurrency(i.precioUnitario * i.cantidad)}`
-              : "")}
-        </Line>
-      ))}
+      <SectionCard title="Datos del separado" icon="info-outline">
+        <InfoRow label="Cliente" value={s.clienteNombre ?? "—"} />
+        <InfoRow label="Almacén" value={s.almacenNombre ?? "—"} />
+        <InfoRow
+          label="Retiro hasta"
+          value={formatDateLabel(s.fechaLimiteRetiro ?? "")}
+        />
+      </SectionCard>
+
+      <SectionCard title="Pagos" icon="account-balance-wallet">
+        <InfoRow label="Total" value={formatCurrency(s.total)} bold />
+        <InfoRow label="Anticipo" value={formatCurrency(s.anticipo)} />
+        <InfoRow
+          label="Abonado"
+          value={formatCurrency(abonado)}
+          tone="success"
+        />
+        <InfoRow
+          label="Saldo"
+          value={formatCurrency(s.saldoPendiente)}
+          tone={s.saldoPendiente > 0 ? "warning" : "success"}
+          big
+        />
+      </SectionCard>
+
+      {cancelado && s.observacionesCancelacion ? (
+        <SectionCard title="Motivo de cancelación" icon="block">
+          <Line tone="error">{s.observacionesCancelacion}</Line>
+        </SectionCard>
+      ) : null}
+
+      <SeparadoItems items={s.items} />
 
       {activo && can("separados:editar") && s.saldoPendiente > 0 && (
-        <>
-          <Heading>Registrar abono</Heading>
+        <SectionCard title="Registrar abono" icon="add-card">
           <Field
             label="Monto del abono"
             kind="money"
@@ -118,25 +151,29 @@ function SeparadoDetail({ separado: s }: { separado: Separado }) {
             }}
             onPress={() => void run(abono.pay)}
           />
-        </>
+        </SectionCard>
       )}
 
       {activo && can("separados:editar") && s.saldoPendiente <= 0 && (
-        <ActionButton
-          label="Entregar al cliente"
-          variant="primary"
-          busy={busy}
-          confirm={{
-            title: "Entregar separado",
-            message: "¿Confirmas que el cliente retira los productos?",
-          }}
-          onPress={() => void run(() => retirarSeparado(s.id))}
-        />
+        <SectionCard title="Entrega" icon="local-shipping">
+          <Line tone="secondary">
+            El separado está pagado. Entrega los productos al cliente.
+          </Line>
+          <ActionButton
+            label="Entregar al cliente"
+            variant="primary"
+            busy={busy}
+            confirm={{
+              title: "Entregar separado",
+              message: "¿Confirmas que el cliente retira los productos?",
+            }}
+            onPress={() => void run(() => retirarSeparado(s.id))}
+          />
+        </SectionCard>
       )}
 
       {activo && can("separados:eliminar") && (
-        <>
-          <Heading>Cancelar separado</Heading>
+        <SectionCard title="Cancelar separado" icon="cancel">
           <Field
             label="Motivo de la cancelación"
             value={cancelar.observaciones}
@@ -172,7 +209,7 @@ function SeparadoDetail({ separado: s }: { separado: Separado }) {
             }}
             onPress={() => void run(cancelar.cancel)}
           />
-        </>
+        </SectionCard>
       )}
     </Screen>
   );

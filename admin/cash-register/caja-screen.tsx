@@ -1,25 +1,28 @@
 import { useAuthStore } from "@/admin/auth/store/auth-store";
-import {
-  ActionButton,
-  Card,
-  Line,
-  QueryState,
-  Screen,
-  Title,
-} from "@/components/ui/kit";
+import { BalanceResumenCard } from "@/admin/balance/components/balance-resumen-card";
+import { HeroCard, HeroLine } from "@/components/ui/design";
+import { ActionButton, QueryState, Screen, Title } from "@/components/ui/kit";
+import { Spacing } from "@/constants/theme";
 import { formatCurrency } from "@/core/format";
 import { canAccess } from "@/core/permissions";
 import { useActionRunner } from "@/core/query/use-action-runner";
 import { type Href, useRouter } from "expo-router";
+import { View } from "react-native";
 
 import { anularMovimientoCaja, formatFechaHora } from "./adapters";
 import { AbrirCajaForm } from "./components/abrir-caja-form";
 import { AlertasCaja } from "./components/alertas-caja";
+import { Aviso, AvisoTexto } from "./components/aviso";
+import { CAJA_PRINCIPAL_LABEL } from "./components/caja-principal-badge";
 import { MovimientoForm } from "./components/movimiento-form";
 import { MovimientosCaja } from "./components/movimientos-caja";
 import { ResumenCaja } from "./components/resumen-caja";
 import { CorteXAction } from "./components/ticket-actions";
-import { CAJA_INVALIDATE, useCajaActualQuery } from "./hooks";
+import {
+  CAJA_INVALIDATE,
+  puedeEntregarEfectivo,
+  useCajaActualQuery,
+} from "./hooks";
 
 /** Caja del usuario: apertura si no tiene sesión; arqueo en vivo y movimientos si la tiene. */
 export function CajaScreen() {
@@ -40,6 +43,7 @@ export function CajaScreen() {
       <Screen>
         <Title subtitle="Apertura, arqueo y cierre de tu turno.">Caja</Title>
         <AlertasCaja />
+        <BalanceResumenCard />
         <QueryState
           isLoading={q.isLoading}
           error={q.error}
@@ -55,13 +59,16 @@ export function CajaScreen() {
       <Screen>
         <Title subtitle="No tienes una caja abierta.">Caja</Title>
         <AlertasCaja />
+        <BalanceResumenCard />
         {can("caja:abrir") ? (
           <AbrirCajaForm />
         ) : (
-          <Line tone="warning">
-            Tu usuario no tiene permiso para abrir caja. Pide a un administrador
-            que te lo asigne.
-          </Line>
+          <Aviso tone="warning" icon="lock" title="Sin permiso de apertura">
+            <AvisoTexto>
+              Tu usuario no tiene permiso para abrir caja. Pide a un
+              administrador que te lo asigne.
+            </AvisoTexto>
+          </Aviso>
         )}
         {historial}
       </Screen>
@@ -71,30 +78,36 @@ export function CajaScreen() {
     <Screen>
       <Title subtitle="Arqueo en vivo de tu turno.">Caja</Title>
       <AlertasCaja />
-      <Card>
-        <Line bold tone="success">
-          {`Caja abierta · ${sesion.usuarioNombre ?? "Tu caja"}`}
-        </Line>
-        <Line>{`Apertura: ${formatFechaHora(sesion.abiertaAt)}`}</Line>
+      <BalanceResumenCard />
+      <HeroCard
+        eyebrow={`Caja abierta · ${sesion.usuarioNombre ?? "Tu caja"}`}
+        badge={sesion.esPrincipal ? ["Abierta", CAJA_PRINCIPAL_LABEL] : "Abierta"}
+        title="Efectivo esperado en el cajón"
+        amount={formatCurrency(resumen.efectivo.esperado)}
+      >
+        <HeroLine icon="schedule">{`Apertura: ${formatFechaHora(sesion.abiertaAt)}`}</HeroLine>
         {sesion.almacenNombre ? (
-          <Line>{`Almacén: ${sesion.almacenNombre}`}</Line>
+          <HeroLine icon="store">{`Almacén: ${sesion.almacenNombre}`}</HeroLine>
         ) : null}
         {sesion.sucursalNombre ? (
-          <Line>{`Sucursal: ${sesion.sucursalNombre}`}</Line>
+          <HeroLine icon="business">{`Sucursal: ${sesion.sucursalNombre}`}</HeroLine>
         ) : null}
         {sesion.observacionesApertura ? (
-          <Line tone="secondary">{`Observaciones: ${sesion.observacionesApertura}`}</Line>
+          <HeroLine icon="notes">{`Observaciones: ${sesion.observacionesApertura}`}</HeroLine>
         ) : null}
-        <Line bold>
-          {`Efectivo esperado: ${formatCurrency(resumen.efectivo.esperado)}`}
-        </Line>
-      </Card>
-      <ActionButton
-        label="Actualizar arqueo"
-        busy={q.isFetching}
-        onPress={() => void q.refetch()}
-      />
-      <CorteXAction sesion={sesion} resumen={resumen} />
+      </HeroCard>
+      <View style={{ flexDirection: "row", gap: Spacing.sm }}>
+        <View style={{ flex: 1 }}>
+          <ActionButton
+            label="Actualizar arqueo"
+            busy={q.isFetching}
+            onPress={() => void q.refetch()}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <CorteXAction sesion={sesion} resumen={resumen} />
+        </View>
+      </View>
       <ResumenCaja resumen={resumen} />
       <MovimientosCaja
         movimientos={resumen.movimientos}
@@ -108,6 +121,13 @@ export function CajaScreen() {
         }
       />
       {can("caja:movimientos") ? <MovimientoForm /> : null}
+      {puedeEntregarEfectivo(user) ? (
+        <ActionButton
+          label="Entregar efectivo"
+          icon="swap-horiz"
+          onPress={() => router.push("/(app)/caja/entregar" as Href)}
+        />
+      ) : null}
       {can("caja:cerrar") ? (
         <ActionButton
           label="Cerrar caja"

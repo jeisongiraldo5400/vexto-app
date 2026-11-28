@@ -1,4 +1,5 @@
-import { Brand, Colors } from '@/constants/theme';
+import { Brand, Colors, Radius } from '@/constants/theme';
+import { MaterialIcons } from '@expo/vector-icons';
 import { formatCurrency, formatNumber } from '@/core/format';
 import type { Producto } from '@/core/types';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -109,7 +110,7 @@ export function QuantityNumpadModal({ visible, product, stockDisponible, onConfi
 
   const keyStyle = (pressed: boolean) => [
     styles.key,
-    { backgroundColor: pressed ? c.tintMuted : c.card, borderColor: c.border },
+    { backgroundColor: pressed ? c.tintMuted : c.card, borderColor: c.cardBorder },
   ];
 
   const row = (nums: string[]) => (
@@ -139,7 +140,11 @@ export function QuantityNumpadModal({ visible, product, stockDisponible, onConfi
               borderColor: c.cardBorder,
             },
           ]}>
-          <Text style={[styles.kicker, { color: c.tint }]}>✓ Producto encontrado</Text>
+          <View style={[styles.grabber, { backgroundColor: c.border }]} />
+          <View style={[styles.kickerPill, { backgroundColor: c.success + '1F' }]}>
+            <MaterialIcons name="check-circle" size={14} color={c.success} />
+            <Text style={[styles.kicker, { color: c.success }]}>Producto encontrado</Text>
+          </View>
           <Text style={[styles.productName, { color: c.text }]} numberOfLines={3}>
             {product.nombre}
           </Text>
@@ -152,7 +157,7 @@ export function QuantityNumpadModal({ visible, product, stockDisponible, onConfi
               style={[
                 styles.stockBadge,
                 {
-                  backgroundColor: noStock ? '#fee2e2' : c.tintMuted,
+                  backgroundColor: noStock ? c.error + '1A' : c.tintMuted,
                 },
               ]}>
               <Text
@@ -161,7 +166,7 @@ export function QuantityNumpadModal({ visible, product, stockDisponible, onConfi
                   { color: noStock ? c.error : c.tint },
                 ]}>
                 {noStock
-                  ? '⚠ Sin stock disponible'
+                  ? 'Sin stock disponible'
                   : `Disponible: ${formatNumber(stockDisponible)} unid.`}
               </Text>
             </View>
@@ -225,7 +230,7 @@ export function QuantityNumpadModal({ visible, product, stockDisponible, onConfi
               style={({ pressed }) => keyStyle(pressed)}
               onPress={backspace}
               accessibilityLabel="Borrar último número">
-              <Text style={[styles.keySmall, { color: c.text }]}>Borrar{'\n'}último</Text>
+              <MaterialIcons name="backspace" size={26} color={c.text} />
             </Pressable>
           </View>
 
@@ -269,17 +274,28 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderTopLeftRadius: Radius.xl + 2,
+    borderTopRightRadius: Radius.xl + 2,
     borderWidth: 1,
     paddingHorizontal: 16,
-    paddingTop: 20,
+    paddingTop: 10,
   },
-  kicker: { fontSize: 15, fontWeight: '800', marginBottom: 8 },
+  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, marginBottom: 12 },
+  kickerPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: Radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginBottom: 8,
+  },
+  kicker: { fontSize: 13, fontWeight: '800' },
   productName: { fontSize: 22, fontWeight: '800', lineHeight: 28 },
   priceLine: { fontSize: 16, marginTop: 8, marginBottom: 10 },
   stockBadge: {
-    borderRadius: 8,
+    borderRadius: Radius.pill,
     paddingHorizontal: 12,
     paddingVertical: 6,
     marginBottom: 12,
@@ -289,7 +305,7 @@ const styles = StyleSheet.create({
   question: { fontSize: 20, fontWeight: '800', marginBottom: 6 },
   hint: { fontSize: 15, lineHeight: 22, marginBottom: 14 },
   displayWrap: {
-    borderRadius: 14,
+    borderRadius: Radius.lg,
     borderWidth: 2,
     paddingVertical: 14,
     paddingHorizontal: 16,
@@ -308,8 +324,8 @@ const styles = StyleSheet.create({
   key: {
     flex: 1,
     minHeight: KEY_MIN,
-    borderRadius: 14,
-    borderWidth: 2,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 2,

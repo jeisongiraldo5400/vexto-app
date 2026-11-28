@@ -6,8 +6,12 @@ import {
   validarPagosLineasMobile,
   type PagoLineaMobile,
 } from '@/admin/sales/components/pagos-multi-select-section';
+import { SheetFooter, SheetHeader } from '@/admin/sales/components/sheet-header';
+import { IconTile } from '@/components/ui/design';
 import type { MetodoPago } from '@/core/types';
-import { Colors } from '@/constants/theme';
+import { Colors, Radius, Spacing, TouchTarget } from '@/constants/theme';
+import { formatCurrency } from '@/core/format';
+import { MaterialIcons } from '@expo/vector-icons';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -87,19 +91,28 @@ export function PagosVentaModal({
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={[styles.container, { backgroundColor: c.background, paddingTop: insets.top }]}>
-        <View style={styles.header}>
-          <Text style={[styles.title, { color: c.text }]}>Cobro</Text>
-          <Pressable onPress={onClose} hitSlop={12}>
-            <Text style={{ color: tint, fontWeight: '600' }}>Cancelar</Text>
-          </Pressable>
-        </View>
+        <SheetHeader
+          icon="point-of-sale"
+          title="Cobro"
+          subtitle={`Total a cobrar ${formatCurrency(totalVenta)}`}
+          onClose={onClose}
+        />
 
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Almacén: ${almacenNombre}. Cambiar`}
             onPress={() => setAlmacenModal(true)}
-            style={[styles.row, { borderColor: c.border, backgroundColor: c.card }]}>
-            <Text style={{ color: c.textSecondary, fontSize: 13 }}>Almacén</Text>
-            <Text style={{ color: c.text, fontWeight: '600' }}>{almacenNombre}</Text>
+            style={({ pressed }) => [
+              styles.row,
+              { borderColor: c.cardBorder, backgroundColor: pressed ? c.tintMuted : c.card },
+            ]}>
+            <IconTile icon="warehouse" size={32} tone="neutral" />
+            <Text style={{ color: c.textSecondary, fontSize: 13, fontWeight: '600' }}>Almacén</Text>
+            <Text style={{ flex: 1, textAlign: 'right', color: c.text, fontWeight: '700' }} numberOfLines={1}>
+              {almacenNombre}
+            </Text>
+            <MaterialIcons name="chevron-right" size={20} color={c.textMuted} />
           </Pressable>
 
           <PagosMultiSelectSection
@@ -112,30 +125,46 @@ export function PagosVentaModal({
             totalLabel="Total"
           />
 
-          {error ? <Text style={{ color: c.error, marginTop: 8 }}>{error}</Text> : null}
+          {error ? (
+            <View style={[styles.errBox, { backgroundColor: c.error + '14', borderColor: c.error + '40' }]}>
+              <MaterialIcons name="error-outline" size={18} color={c.error} />
+              <Text style={{ flex: 1, color: c.error, fontWeight: '600' }}>{error}</Text>
+            </View>
+          ) : null}
         </ScrollView>
 
-        <View style={[styles.footer, { paddingBottom: insets.bottom + 12, borderTopColor: c.border }]}>
-          <Pressable onPress={handleConfirm} style={[styles.confirm, { backgroundColor: tint }]}>
-            <Text style={{ color: onPrimary, fontWeight: '700', fontSize: 16 }}>Confirmar cobro</Text>
-          </Pressable>
-        </View>
+        <SheetFooter
+          bottomInset={insets.bottom}
+          label="Confirmar cobro"
+          onPress={handleConfirm}
+          tint={tint}
+          onPrimary={onPrimary}
+        />
       </View>
 
       <Modal visible={almacenModal} transparent animationType="fade">
         <Pressable style={styles.overlay} onPress={() => setAlmacenModal(false)}>
-          <View style={[styles.sheet, { backgroundColor: c.card }]}>
-            {almacenes.map((a) => (
-              <Pressable
-                key={a.id}
-                onPress={() => {
-                  onAlmacenChange(a.id);
-                  setAlmacenModal(false);
-                }}
-                style={styles.sheetItem}>
-                <Text style={{ color: c.text }}>{a.nombre}</Text>
-              </Pressable>
-            ))}
+          <View style={[styles.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + 16 }]}>
+            <Text style={{ color: c.text, fontSize: 17, fontWeight: '800', marginBottom: 8 }}>Seleccionar almacén</Text>
+            {almacenes.map((a) => {
+              const active = a.id === almacenId;
+              return (
+                <Pressable
+                  key={a.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => {
+                    onAlmacenChange(a.id);
+                    setAlmacenModal(false);
+                  }}
+                  style={[styles.sheetItem, { borderTopColor: c.borderSubtle }]}>
+                  <Text style={{ flex: 1, color: c.text, fontSize: 16, fontWeight: active ? '700' : '500' }}>
+                    {a.nombre}
+                  </Text>
+                  {active ? <MaterialIcons name="check-circle" size={20} color={tint} /> : null}
+                </Pressable>
+              );
+            })}
           </View>
         </Pressable>
       </Modal>
@@ -145,34 +174,36 @@ export function PagosVentaModal({
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  title: { fontSize: 18, fontWeight: '800' },
-  content: { padding: 16, paddingBottom: 32 },
+  content: { padding: Spacing.lg, paddingBottom: Spacing.xxl, gap: Spacing.md },
   row: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: TouchTarget + 12,
+    borderWidth: 1,
+    borderRadius: Radius.lg,
+    paddingHorizontal: Spacing.md,
   },
-  footer: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 16,
-    paddingTop: 12,
+  errBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
   },
-  confirm: { borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'flex-end',
   },
-  sheet: { borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 16 },
-  sheetItem: { paddingVertical: 14 },
+  sheet: { borderTopLeftRadius: Radius.xl, borderTopRightRadius: Radius.xl, padding: Spacing.lg },
+  sheetItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: TouchTarget + 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
 });
 
 export { lineasToPayload };

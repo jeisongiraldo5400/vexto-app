@@ -191,10 +191,11 @@ describe('pantalla de stock', () => {
     await waitFor(() => view.getByText('Cargador'));
     view.getByText('Almacén: Principal');
     expect(view.queryByText('Cerrado')).toBeNull();
-    view.getByText('Disponible: 8');
+    view.getByProps({ accessibilityLabel: 'Disponible: 8' });
     view.getByText('Reservado: 2 · Total: 10');
-    view.getByText('Stock bajo (mínimo 3)');
-    expect(view.queryAllByText(/^Stock bajo \(/)).toHaveLength(1);
+    view.getByText('Mínimo 3');
+    expect(view.queryAllByText('Pocas unidades')).toHaveLength(1);
+    view.getByProps({ accessibilityLabel: 'Bajo mínimo: 1' });
     view.press('Stock bajo');
     await waitFor(() => view.getByText('1 producto(s) en o por debajo del mínimo.'));
     expect(view.queryByText('Cargador')).toBeNull();
@@ -216,7 +217,7 @@ describe('pantalla de stock', () => {
   it('busca con la búsqueda tolerante y muestra en 0 los productos sin stock', async () => {
     const view = render(withQuery(<InventarioStockScreen />));
     await waitFor(() => view.getByText('Cargador'));
-    view.changeText({ placeholder: 'Buscar producto (nombre o código)' }, 'cargdor');
+    view.changeText({ placeholder: 'Nombre, código o código de barras' }, 'cargdor');
     await waitFor(() => view.getByText('Cargador rápido'));
     expect(apiFetch).toHaveBeenCalledWith('/productos/buscar?q=cargdor&limite=20');
     view.getByText('Sin stock registrado en este almacén.');
@@ -226,7 +227,7 @@ describe('pantalla de stock', () => {
   it('el escaneo busca por el código leído', async () => {
     const view = render(withQuery(<InventarioStockScreen />));
     await waitFor(() => view.getByText('Cargador'));
-    view.press('Escanear código de barras');
+    view.press(view.getByProps({ accessibilityLabel: 'Escanear código de barras' }));
     scanner.onCode!('770');
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/productos/buscar?q=770&limite=20'));
   });
@@ -244,7 +245,23 @@ describe('pantalla de stock', () => {
     const soloVer = render(withQuery(<InventarioStockScreen />));
     await waitFor(() => soloVer.getByText('Cargador'));
     expect(soloVer.queryByText('Registrar movimiento')).toBeNull();
-    expect(soloVer.queryByText('Escanear código de barras')).toBeNull();
+    expect(soloVer.queryAll((n) => n.props.accessibilityLabel === 'Escanear código de barras')).toHaveLength(0);
+    soloVer.press(soloVer.getByProps({ accessibilityLabel: 'Acciones' }));
+    soloVer.getByText('Historial de movimientos');
+    expect(soloVer.queryByText('Registrar movimiento')).toBeNull();
+  });
+
+  it('las acciones secundarias están en el botón flotante', async () => {
+    const view = render(withQuery(<InventarioStockScreen />));
+    await waitFor(() => view.getByText('Cargador'));
+    expect(view.queryByText('Registrar movimiento')).toBeNull();
+    view.press(view.getByProps({ accessibilityLabel: 'Acciones' }));
+    view.press('Registrar movimiento');
+    expect(router.push).toHaveBeenLastCalledWith('/(app)/inventario/movimiento');
+    expect(view.queryByText('Registrar movimiento')).toBeNull();
+    view.press(view.getByProps({ accessibilityLabel: 'Acciones' }));
+    view.press('Historial de movimientos');
+    expect(router.push).toHaveBeenLastCalledWith('/(app)/inventario/historial');
   });
 
   it('sin inventario:ver no consulta el stock', async () => {
@@ -334,7 +351,7 @@ describe('nuevo movimiento', () => {
     const view = render(withQuery(<InventarioMovimientoScreen />));
     await waitFor(() => view.getByText('Traslado'));
     view.press('Traslado');
-    view.changeText({ placeholder: 'Buscar producto (nombre o código)' }, 'carg');
+    view.changeText({ placeholder: 'Nombre, código o código de barras' }, 'carg');
     await waitFor(() => view.getByText('Cargador rápido'));
     view.press(view.getByText('Cargador'));
     await waitFor(() => view.getByText('Actual: total 10 · reservado 2 · disponible 8'));
@@ -372,7 +389,8 @@ describe('nuevo movimiento', () => {
 describe('historial de movimientos', () => {
   it('lista por almacén con tipo, anterior → nueva, usuario y filtro de tipo', async () => {
     const view = render(withQuery(<InventarioHistorialScreen />));
-    await waitFor(() => view.getByText('Ajuste · = 7'));
+    await waitFor(() => view.getByText('= 7'));
+    view.getByText('Ajuste');
     expect(apiFetch).toHaveBeenCalledWith('/movimientos?pagina=1&limite=20&almacenId=a1');
     view.getByText('Principal · 10 → 7');
     view.getByText('Conteo físico: faltaban 3');

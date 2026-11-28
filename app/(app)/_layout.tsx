@@ -39,8 +39,24 @@ export default function AppGroupLayout() {
   if (denied) return <Redirect href="/(app)/(tabs)/inicio" />;
 
   return (
-    <Stack key={empresaId} screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="(tabs)" />
+    <Stack
+      key={empresaId}
+      screenOptions={{
+        headerShown: false,
+        // Solo la flecha: sin el nombre de la pantalla anterior (salía "(tabs)").
+        headerBackButtonDisplayMode: "minimal",
+        headerTintColor: c.tint,
+        // Encabezado sólido: en iOS 26 el de vidrio dejaba el contenido por debajo y el
+        // título ilegible.
+        headerTransparent: false,
+        // Mismo fondo que la pantalla: encabezado limpio, sin franja ni borde.
+        headerStyle: { backgroundColor: c.background },
+        headerTitleStyle: { color: c.text, fontWeight: "700", fontSize: 17 },
+        headerShadowVisible: false,
+        contentStyle: { backgroundColor: c.background },
+      }}
+    >
+      <Stack.Screen name="(tabs)" options={{ title: "Inicio" }} />
       <Stack.Screen
         name="inventario/index"
         options={{ headerShown: true, title: "Inventario" }}
@@ -134,6 +150,10 @@ export default function AppGroupLayout() {
         options={{ headerShown: true, title: "Cerrar caja" }}
       />
       <Stack.Screen
+        name="caja/entregar"
+        options={{ headerShown: true, title: "Entregar efectivo" }}
+      />
+      <Stack.Screen
         name="caja/historial"
         options={{ headerShown: true, title: "Historial de cajas" }}
       />
@@ -142,8 +162,16 @@ export default function AppGroupLayout() {
         options={{ headerShown: true, title: "Detalle de caja" }}
       />
       <Stack.Screen
+        name="balance"
+        options={{ headerShown: true, title: "Balance general" }}
+      />
+      <Stack.Screen
         name="perfil"
         options={{ headerShown: true, title: "Mi perfil" }}
+      />
+      <Stack.Screen
+        name="chat-venta"
+        options={{ headerShown: true, title: "Venta por chat" }}
       />
     </Stack>
   );

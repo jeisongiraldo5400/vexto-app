@@ -1,12 +1,8 @@
 import { BarcodeScannerModal } from "@/admin/sales/components/barcode-scanner-modal";
-import {
-  ActionButton,
-  Card,
-  Field,
-  Line,
-  QueryState,
-  useThemeColors,
-} from "@/components/ui/kit";
+import { ListCard } from "@/components/ui/design";
+import { ActionButton, QueryState, useThemeColors } from "@/components/ui/kit";
+import { Spacing } from "@/constants/theme";
+import { View } from "react-native";
 import { ApiError } from "@/core/http/api-error";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useState } from "react";
@@ -17,6 +13,7 @@ import {
   useBuscarProductosQuery,
   useResolverCodigoMutation,
 } from "../hooks";
+import { SearchInput } from "./search-input";
 
 /** Elige un producto con la búsqueda tolerante o escaneando su código de barras. */
 export function ProductoPicker({
@@ -37,17 +34,26 @@ export function ProductoPicker({
 
   if (value)
     return (
-      <Card>
-        <Line bold>{value.nombre}</Line>
-        {value.codigo ? <Line tone="secondary">{`Código ${value.codigo}`}</Line> : null}
+      <View style={{ gap: Spacing.sm }}>
+        <ListCard
+          icon="inventory-2"
+          title={value.nombre}
+          subtitle={value.codigo ? `Código ${value.codigo}` : undefined}
+          badge="Elegido"
+          badgeTone="success"
+        />
         <ActionButton label="Cambiar producto" onPress={() => onChange(null)} />
-      </Card>
+      </View>
     );
 
   return (
     <>
-      <Field label="Buscar producto (nombre o código)" value={texto} onChange={setTexto} />
-      <ActionButton label="Escanear código de barras" onPress={() => setScanner(true)} />
+      <SearchInput
+        placeholder="Nombre, código o código de barras"
+        value={texto}
+        onChange={setTexto}
+        onScan={() => setScanner(true)}
+      />
       {busqueda.trim().length >= MIN_BUSQUEDA ? (
         <QueryState
           isLoading={q.isLoading}
@@ -57,17 +63,19 @@ export function ProductoPicker({
         />
       ) : null}
       {resultados.map((p) => (
-        <Card
+        <ListCard
           key={p.id}
+          icon="inventory-2"
+          title={p.nombre}
+          subtitle={[p.codigo ? `Código ${p.codigo}` : null, p.codigoBarras ? `Barras ${p.codigoBarras}` : null]
+            .filter(Boolean)
+            .join(" · ") || undefined}
           label={`Elegir ${p.nombre}`}
           onPress={() => {
             onChange(p);
             setTexto("");
           }}
-        >
-          <Line bold>{p.nombre}</Line>
-          {p.codigo ? <Line tone="secondary">{`Código ${p.codigo}`}</Line> : null}
-        </Card>
+        />
       ))}
       <BarcodeScannerModal
         visible={scanner}

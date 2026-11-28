@@ -4,11 +4,13 @@ import { ChatInputBar } from '@/admin/chat-sales/components/chat-input-bar';
 import { opcionesActivas, placeholderPara } from '@/admin/chat-sales/flujo/flujo-venta';
 import { useFlujoVenta } from '@/admin/chat-sales/hooks/use-flujo-venta';
 import { useChatStore } from '@/admin/chat-sales/store/chat-store';
+import { EmptyState } from '@/components/ui/design';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
+import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { useCallback, useEffect, useRef } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const PASOS_NUMERICOS = new Set(['cantidad', 'precio', 'precio_manual', 'recibido']);
@@ -19,6 +21,8 @@ const PASOS_NUMERICOS = new Set(['cantidad', 'precio', 'precio_manual', 'recibid
  */
 export default function ChatVentaScreen() {
   const insets = useSafeAreaInsets();
+  // La barra de pestañas flota sobre el contenido: la entrada de texto va por encima de ella.
+  const tabBarSpace = useTabBarSpace(4);
   const scheme = useColorScheme();
   const c = Colors[scheme ?? 'light'];
   const clearChat = useChatStore((s) => s.clearChat);
@@ -30,7 +34,8 @@ export default function ChatVentaScreen() {
   }, []);
   const keyboardHeight = useKeyboardHeight(scrollToEnd);
   const keyboardOpen = keyboardHeight > 0;
-  const bottomSpacerHeight = keyboardOpen ? Math.max(keyboardHeight - insets.bottom + 4, 0) : insets.bottom;
+  // Con el teclado abierto la barra de pestañas se oculta (tabBarHideOnKeyboard).
+  const bottomSpacerHeight = keyboardOpen ? Math.max(keyboardHeight - insets.bottom + 4, 0) : tabBarSpace;
 
   useEffect(scrollToEnd, [estado.mensajes.length, scrollToEnd]);
 
@@ -46,9 +51,11 @@ export default function ChatVentaScreen() {
           </View>
         ) : errorCarga ? (
           <View style={styles.centro}>
-            <Text style={{ color: c.error, textAlign: 'center' }}>
-              No se pudieron cargar los almacenes o métodos de pago. Revisa tu conexión.
-            </Text>
+            <EmptyState
+              icon="cloud-off"
+              title="No se pudo iniciar la venta"
+              subtitle="No se pudieron cargar los almacenes o métodos de pago. Revisa tu conexión."
+            />
           </View>
         ) : (
           <FlatList
@@ -63,13 +70,13 @@ export default function ChatVentaScreen() {
                 onOpcion={(accion) => enviar({ tipo: 'opcion', accion })}
               />
             )}
-            contentContainerStyle={{ paddingTop: 8, paddingBottom: keyboardOpen ? 16 : insets.bottom + 16 }}
+            contentContainerStyle={{ paddingTop: 12, paddingBottom: 16 }}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           />
         )}
         {ocupado && (
-          <View style={[styles.cargando, { bottom: bottomSpacerHeight + 60 }]}>
+          <View style={[styles.cargando, { bottom: bottomSpacerHeight + 68, backgroundColor: c.card, borderColor: c.cardBorder }]}>
             <ActivityIndicator size="small" color={c.tint} />
           </View>
         )}
@@ -90,5 +97,14 @@ const styles = StyleSheet.create({
   body: { flex: 1 },
   lista: { flex: 1 },
   centro: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  cargando: { position: 'absolute', alignSelf: 'center' },
+  cargando: {
+    position: 'absolute',
+    alignSelf: 'center',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

@@ -111,28 +111,36 @@ describe('useAbonoCreditoForm', () => {
 describe('pantallas de créditos', () => {
   it('lista y navega al detalle', async () => {
     const view = render(withQuery(<CreditosListScreen />));
-    await waitFor(() => view.getByText('FV-10 · Parcial'));
-    view.getByText('Total $300.000 · Saldo $200.000');
-    view.press('FV-10 · Parcial');
+    await waitFor(() => view.getByText('FV-10'));
+    view.getByText('Parcial');
+    view.getByText('$300.000');
+    view.getByText(/^Saldo \$200\.000 · Vence /);
+    view.press('FV-10');
     expect(router.push).toHaveBeenLastCalledWith('/(app)/creditos/cr1');
   });
 
   it('detalle: cuotas, abonos del crédito y sin IVA', async () => {
     const view = render(withQuery(<CreditoDetailScreen />));
-    await waitFor(() => view.getByText('Saldo pendiente: $200.000'));
-    view.getByText('Celular × 1 · $300.000');
+    await waitFor(() => view.getByText('Saldo pendiente'));
+    expect(view.queryAllByText('$200.000').length).toBeGreaterThan(0);
+    view.getByText('Cuota #1');
+    view.getByText('Celular');
+    view.getByText('1 × $300.000');
     expect(view.text()).not.toMatch(/IVA|357\.000/);
-    await waitFor(() => view.getByText(/\$50\.000 · Efectivo · completado/));
-    expect(view.queryAllByText(/· Efectivo · completado/)).toHaveLength(1);
+    await waitFor(() => view.getByText('Completado'));
+    expect(view.queryAllByText('Efectivo')).toHaveLength(1);
+    expect(view.queryAllByText('Completado')).toHaveLength(1);
   });
 
   it('abono con método (sin crédito interno) y confirmación', async () => {
     const view = render(withQuery(<CreditoDetailScreen />));
     await waitFor(() => view.getByText('Método de pago: Seleccionar'));
+    // Espera los abonos (la fila del abono también dice "Efectivo").
+    await waitFor(() => view.getByText('Completado'));
     view.press('Método de pago: Seleccionar');
-    await waitFor(() => view.getByText('Efectivo'));
+    await waitFor(() => expect(view.queryAllByText('Efectivo')).toHaveLength(2));
     expect(view.queryByText('Crédito')).toBeNull();
-    view.press('Efectivo');
+    view.press(view.queryAllByText('Efectivo').at(-1)!);
     view.changeText({ placeholder: 'Monto del abono' }, '20.000');
     view.press(view.queryAllByText('Registrar abono').at(-1)!);
     expect(vi.mocked(Alert.alert).mock.calls.at(-1)![1]).toBe('¿Abonar $20.000 al crédito FV-10?');
@@ -144,7 +152,7 @@ describe('pantallas de créditos', () => {
   it('sin licencia de pagos: no muestra abonos ni formulario', async () => {
     signInAs(makeUser(['ventas:ver', 'ventas:crear'], ['ventas']));
     const view = render(withQuery(<CreditoDetailScreen />));
-    await waitFor(() => view.getByText('Saldo pendiente: $200.000'));
+    await waitFor(() => view.getByText('Saldo pendiente'));
     expect(view.queryByText('Abonos')).toBeNull();
     expect(view.queryByText('Registrar abono')).toBeNull();
     expect(apiFetch).not.toHaveBeenCalledWith('pagos/venta/v1');
@@ -155,7 +163,8 @@ describe('pantallas de créditos', () => {
       path === 'creditos/cr1' ? { ...credito, estado: 'pagado', saldoPendiente: 0, saldoPendienteTotal: 0 } : [],
     );
     const view = render(withQuery(<CreditoDetailScreen />));
-    await waitFor(() => view.getByText('FV-10 · Pagado'));
+    await waitFor(() => view.getByText('Pagado por completo'));
+    view.getByText('Pagado');
     expect(view.queryByText('Registrar abono')).toBeNull();
   });
 });

@@ -1,4 +1,5 @@
-import { Colors } from '@/constants/theme';
+import { Colors, Radius, Spacing, TouchTarget, cardElevationShadow } from '@/constants/theme';
+import { MaterialIcons } from '@expo/vector-icons';
 import { formatCurrency } from '@/core/format';
 import type { VentaResponse } from '@/core/types';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -21,11 +22,19 @@ export function VentaSuccessModal({ visible, venta, tint, onPrimary, onClose }: 
   return (
     <Modal visible={visible} transparent animationType="fade">
       <View style={styles.wrap}>
-        <View style={[styles.card, { backgroundColor: c.backgroundPaper }]}>
-          <Text style={[styles.title, { color: c.text }]}>Venta registrada</Text>
-          <Text style={[styles.factura, { color: c.textSecondary }]}>
-            Factura {venta.numeroFactura}
+        <View style={[cardElevationShadow(), styles.card, { backgroundColor: c.backgroundPaper }]}>
+          <View style={[styles.checkHalo, { backgroundColor: c.success + '1F' }]}>
+            <View style={[styles.check, { backgroundColor: c.success }]}>
+              <MaterialIcons name="check" size={34} color="#ffffff" />
+            </View>
+          </View>
+          <Text style={[styles.title, { color: c.text }]} accessibilityRole="header">
+            Venta registrada
           </Text>
+          <View style={[styles.facturaPill, { backgroundColor: c.tintMuted }]}>
+            <MaterialIcons name="receipt-long" size={16} color={tint} />
+            <Text style={[styles.factura, { color: tint }]}>Factura {venta.numeroFactura}</Text>
+          </View>
 
           <ScrollView
             style={styles.itemsScroll}
@@ -57,7 +66,11 @@ export function VentaSuccessModal({ visible, venta, tint, onPrimary, onClose }: 
             </Text>
           </View>
 
-          <Pressable style={[styles.btn, { backgroundColor: tint }]} onPress={onClose}>
+          <Pressable
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.btn, { backgroundColor: tint, opacity: pressed ? 0.9 : 1 }]}
+            onPress={onClose}>
+            <MaterialIcons name="add-shopping-cart" size={20} color={onPrimary} />
             <Text style={[styles.btnText, { color: onPrimary }]}>Nueva venta</Text>
           </Pressable>
         </View>
@@ -69,20 +82,41 @@ export function VentaSuccessModal({ visible, venta, tint, onPrimary, onClose }: 
 const styles = StyleSheet.create({
   wrap: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    backgroundColor: 'rgba(15,23,42,0.55)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
   },
   card: {
-    borderRadius: 16,
-    padding: 24,
+    borderRadius: Radius.xl,
+    padding: Spacing.xl,
+    alignItems: 'stretch',
     width: '100%',
     maxWidth: 400,
     maxHeight: '85%',
   },
-  title: { fontSize: 22, fontWeight: '700', textAlign: 'center' },
-  factura: { fontSize: 18, marginTop: 8, textAlign: 'center', fontWeight: '600' },
+  checkHalo: {
+    alignSelf: 'center',
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.md,
+  },
+  check: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 22, fontWeight: '800', textAlign: 'center', letterSpacing: -0.4 },
+  facturaPill: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: Radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginTop: Spacing.sm,
+  },
+  factura: { fontSize: 14, fontWeight: '700' },
   itemsScroll: { marginTop: 16, maxHeight: 220 },
   itemsContent: { gap: 0 },
   itemRow: {
@@ -105,7 +139,15 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   totalLabel: { fontSize: 16, fontWeight: '600' },
-  totalValue: { fontSize: 22, fontWeight: '800' },
-  btn: { borderRadius: 12, paddingVertical: 16, alignItems: 'center', marginTop: 16 },
+  totalValue: { fontSize: 24, fontWeight: '800', letterSpacing: -0.5 },
+  btn: {
+    borderRadius: Radius.md,
+    minHeight: TouchTarget + 10,
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 20,
+  },
   btnText: { fontSize: 18, fontWeight: '700' },
 });

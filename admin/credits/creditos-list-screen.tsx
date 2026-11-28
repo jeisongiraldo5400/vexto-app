@@ -1,22 +1,10 @@
-import {
-  Card,
-  Chips,
-  Line,
-  Pager,
-  QueryState,
-  Screen,
-  Title,
-} from "@/components/ui/kit";
-import { formatCurrency, formatDateLabel } from "@/core/format";
+import { EmptyState } from "@/components/ui/design";
+import { Chips, Pager, QueryState, Screen, Title } from "@/components/ui/kit";
 import { type Href, useRouter } from "expo-router";
 import { useState } from "react";
 
-import {
-  CREDITOS_PAGE_SIZE,
-  ESTADO_CREDITO_FILTROS,
-  ESTADO_CREDITO_LABEL,
-  saldoTotal,
-} from "./adapters";
+import { CREDITOS_PAGE_SIZE, ESTADO_CREDITO_FILTROS } from "./adapters";
+import { CreditoRow } from "./components/credito-row";
 import { useCreditosQuery } from "./hooks";
 
 export function CreditosListScreen() {
@@ -41,25 +29,16 @@ export function CreditosListScreen() {
         isLoading={q.isLoading}
         error={q.error}
         onRetry={() => void q.refetch()}
-        empty={!q.isLoading && items.length === 0 && "No hay créditos."}
       />
+      {!q.isLoading && !q.error && items.length === 0 ? (
+        <EmptyState icon="credit-card-off" title="No hay créditos." />
+      ) : null}
       {items.map((c) => (
-        <Card
+        <CreditoRow
           key={c.id}
-          label={`Crédito ${c.numeroFactura}`}
+          credito={c}
           onPress={() => router.push(`/(app)/creditos/${c.id}` as Href)}
-        >
-          <Line bold>
-            {`${c.numeroFactura} · ${ESTADO_CREDITO_LABEL[c.estado] ?? c.estado}`}
-          </Line>
-          <Line>{c.clienteNombre || "Cliente"}</Line>
-          <Line tone="secondary">
-            {`Total ${formatCurrency(c.montoTotal)} · Saldo ${formatCurrency(saldoTotal(c))}`}
-          </Line>
-          {c.fechaVencimiento ? (
-            <Line tone="secondary">{`Vence ${formatDateLabel(c.fechaVencimiento)}`}</Line>
-          ) : null}
-        </Card>
+        />
       ))}
       {(q.data?.total ?? 0) > CREDITOS_PAGE_SIZE && (
         <Pager

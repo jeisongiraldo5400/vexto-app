@@ -69,14 +69,17 @@ describe('POS con módulo caja', () => {
   it('sin caja abierta: indicador, bloquea el cobro y ofrece abrirla', async () => {
     signInAs(makeUser(['pos:crear', 'caja:abrir'], ['pos', 'caja']));
     const view = await setup();
-    await waitFor(() => view.getByText('Caja cerrada · ábrela para poder cobrar'));
-    view.press('Cobrar venta');
+    await waitFor(() => view.getByText('Caja cerrada'));
+    view.press('Registrar venta');
     expect(view.queryByText('Confirmar cobro')).toBeNull();
     expect(view.text()).toContain('Necesitas una caja abierta para registrar cobros o reembolsos.');
     expect(lastAlert()[0]).toBe('Caja cerrada');
     lastAlert()[2]!.at(-1)!.onPress!();
     expect(router.push).toHaveBeenCalledWith('/(app)/caja');
     expect(m.crearVenta).not.toHaveBeenCalled();
+    vi.mocked(router.push).mockClear();
+    view.press(view.getByProps({ accessibilityLabel: 'Abrir caja' }));
+    expect(router.push).toHaveBeenCalledWith('/(app)/caja');
   });
 
   it('con caja abierta cobra; el efectivo se detecta por esEfectivo y exige recibido', async () => {
@@ -85,11 +88,11 @@ describe('POS con módulo caja', () => {
     m.crearVenta.mockResolvedValue({ id: 'v1', numeroFactura: 'F-1', total: 25000, items: [] });
     const view = await setup();
     await waitFor(() => view.getByText(/^Caja abierta · desde/));
-    view.press('Cobrar venta');
+    view.press('Registrar venta');
     view.getByText('Recibido');
     view.press('Confirmar cobro');
     view.getByText('Indica el monto recibido en efectivo (≥ monto aplicado)');
-    view.changeText(view.queryAll((n) => n.type === 'TextInput')[1], '30.000');
+    view.changeText(view.queryAll((n) => n.type === 'TextInput')[2], '30.000');
     view.getByText('Vuelto: $5.000');
     view.press('Confirmar cobro');
     await waitFor(() => view.getByText('Factura F-1'));
@@ -102,7 +105,7 @@ describe('POS con módulo caja', () => {
     m.crearVenta.mockRejectedValue(cajaNoAbierta);
     const view = await setup();
     await waitFor(() => view.getByText(/^Caja abierta · desde/));
-    view.press('Cobrar venta');
+    view.press('Registrar venta');
     view.press('Caja menor');
     view.press('Nequi');
     view.press('Confirmar cobro');
@@ -117,7 +120,7 @@ describe('POS con módulo caja', () => {
     const view = await setup();
     expect(m.fetchCajaActual).not.toHaveBeenCalled();
     expect(view.queryByText(/^Caja (abierta|cerrada)/)).toBeNull();
-    view.press('Cobrar venta');
+    view.press('Registrar venta');
     view.press('Caja menor');
     view.press('Nequi');
     view.press('Confirmar cobro');
@@ -156,7 +159,7 @@ describe('POS sin módulo caja', () => {
     const view = await setup();
     expect(m.fetchCajaActual).not.toHaveBeenCalled();
     expect(view.queryByText(/^Caja /)).toBeNull();
-    view.press('Cobrar venta');
+    view.press('Registrar venta');
     view.getByText('Confirmar cobro');
   });
 });

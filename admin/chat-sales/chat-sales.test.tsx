@@ -21,7 +21,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   ventaError = null;
   useChatStore.getState().clearChat();
-  signInAs(makeUser(['ventas:crear', 'pos:crear'], ['ventas', 'pos']));
+  signInAs(makeUser(['ventas:crear', 'pos:crear'], ['ventas', 'pos', 'chat_ventas']));
   apiFetch.mockImplementation(async (path: string, init?: { method?: string; body?: unknown }) => {
     if (path === '/almacenes') return [{ id: 'a1', codigo: '01', nombre: 'Principal', activo: true }];
     if (path === '/metodos-pago') {

@@ -1,9 +1,10 @@
-import { Chips, Field, Line } from "@/components/ui/kit";
+import { InfoRow, SectionCard } from "@/components/ui/design";
+import { Chips, Field } from "@/components/ui/kit";
 import type { TipoDocumentoCliente } from "@/core/types";
 
 import { TIPOS_DOCUMENTO, type ClienteFormValues } from "../adapters";
 
-/** Campos del cliente. En edición el documento es de solo lectura. */
+/** Campos del cliente agrupados por secciones. En edición el documento es de solo lectura. */
 export function ClienteForm({
   values,
   onChange,
@@ -20,57 +21,71 @@ export function ClienteForm({
       onChange({ [k]: v });
   return (
     <>
-      {editing ? (
-        <Line tone="secondary">{`${values.tipoDocumento} ${values.numeroDocumento}`}</Line>
-      ) : (
-        <>
-          <Chips<TipoDocumentoCliente>
-            options={TIPOS_DOCUMENTO}
-            value={values.tipoDocumento}
-            onChange={(tipoDocumento) => onChange({ tipoDocumento })}
+      <SectionCard title="Identificación" icon="badge">
+        {editing ? (
+          <InfoRow
+            label="Documento"
+            value={`${values.tipoDocumento} ${values.numeroDocumento}`}
           />
+        ) : (
+          <>
+            <Chips<TipoDocumentoCliente>
+              options={TIPOS_DOCUMENTO}
+              value={values.tipoDocumento}
+              onChange={(tipoDocumento) => onChange({ tipoDocumento })}
+            />
+            <Field
+              label="Número de documento"
+              value={values.numeroDocumento}
+              onChange={set("numeroDocumento")}
+            />
+          </>
+        )}
+      </SectionCard>
+      <SectionCard
+        title={isNit ? "Empresa" : "Datos personales"}
+        icon={isNit ? "business" : "person-outline"}
+      >
+        {isNit ? (
           <Field
-            label="Número de documento"
-            value={values.numeroDocumento}
-            onChange={set("numeroDocumento")}
+            label="Razón social"
+            value={values.razonSocial}
+            onChange={set("razonSocial")}
           />
-        </>
-      )}
-      {isNit ? (
+        ) : (
+          <>
+            <Field label="Nombre" value={values.nombre} onChange={set("nombre")} />
+            <Field
+              label="Apellido"
+              value={values.apellido}
+              onChange={set("apellido")}
+            />
+          </>
+        )}
+      </SectionCard>
+      <SectionCard title="Contacto" icon="contact-phone">
         <Field
-          label="Razón social"
-          value={values.razonSocial}
-          onChange={set("razonSocial")}
+          label="Teléfono"
+          value={values.telefono}
+          onChange={set("telefono")}
+          keyboardType="phone-pad"
         />
-      ) : (
-        <>
-          <Field label="Nombre" value={values.nombre} onChange={set("nombre")} />
-          <Field
-            label="Apellido"
-            value={values.apellido}
-            onChange={set("apellido")}
-          />
-        </>
-      )}
-      <Field
-        label="Teléfono"
-        value={values.telefono}
-        onChange={set("telefono")}
-        keyboardType="phone-pad"
-      />
-      <Field
-        label="Correo electrónico"
-        value={values.email}
-        onChange={set("email")}
-        keyboardType="email-address"
-        autoCapitalize="none"
-      />
-      <Field
-        label="Dirección"
-        value={values.direccion}
-        onChange={set("direccion")}
-      />
-      <Field label="Ciudad" value={values.ciudad} onChange={set("ciudad")} />
+        <Field
+          label="Correo electrónico"
+          value={values.email}
+          onChange={set("email")}
+          keyboardType="email-address"
+          autoCapitalize="none"
+        />
+      </SectionCard>
+      <SectionCard title="Ubicación" icon="place">
+        <Field
+          label="Dirección"
+          value={values.direccion}
+          onChange={set("direccion")}
+        />
+        <Field label="Ciudad" value={values.ciudad} onChange={set("ciudad")} />
+      </SectionCard>
     </>
   );
 }

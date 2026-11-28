@@ -1,9 +1,10 @@
-import { Card, Line } from "@/components/ui/kit";
+import { ListCard } from "@/components/ui/design";
 import { formatCurrency } from "@/core/format";
 import { type Href, useRouter } from "expo-router";
 
 import { formatFechaHora } from "../adapters";
 import { useCajaAlertasQuery } from "../hooks";
+import { Aviso, AvisoTexto } from "./aviso";
 
 /**
  * Aviso a supervisores: cajas cerradas y sin revisar cuyo faltante o sobrante supera
@@ -22,24 +23,24 @@ export function AlertasCaja() {
     " y no se han revisado";
   return (
     <>
-      <Line bold tone="warning">
-        {titulo}
-      </Line>
+      <Aviso tone="warning" icon="warning-amber" title={titulo}>
+        <AvisoTexto>Toca cada caja para revisarla o ajustarla.</AvisoTexto>
+      </Aviso>
       {sesiones.map((s) => {
         const dif = s.diferencia ?? 0;
         return (
-          <Card
+          <ListCard
             key={s.id}
             label={`Revisar la caja de ${s.usuarioNombre ?? "Cajero"}`}
             onPress={() => router.push(`/(app)/caja/${s.id}` as Href)}
-          >
-            <Line bold>{s.usuarioNombre ?? "Cajero"}</Line>
-            <Line tone="secondary">{`Cerró ${formatFechaHora(s.cerradaAt)}`}</Line>
-            <Line bold tone={dif < 0 ? "error" : "warning"}>
-              {`${dif < 0 ? "Faltante" : "Sobrante"} ${formatCurrency(Math.abs(dif))}`}
-            </Line>
-            <Line tone="secondary">Toca para revisarla o ajustarla.</Line>
-          </Card>
+            icon={dif < 0 ? "trending-down" : "trending-up"}
+            tone={dif < 0 ? "error" : "warning"}
+            title={s.usuarioNombre ?? "Cajero"}
+            subtitle={`Cerró ${formatFechaHora(s.cerradaAt)}`}
+            meta="Pendiente de revisión"
+            badge={`${dif < 0 ? "Faltante" : "Sobrante"} ${formatCurrency(Math.abs(dif))}`}
+            badgeTone={dif < 0 ? "error" : "warning"}
+          />
         );
       })}
     </>

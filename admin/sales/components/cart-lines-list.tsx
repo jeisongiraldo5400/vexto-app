@@ -1,8 +1,12 @@
-import { Colors } from '@/constants/theme';
+import { IconTile } from '@/components/ui/design';
+import { Colors, Radius, Spacing, cardElevationShadow } from '@/constants/theme';
 import { formatCurrency } from '@/core/format';
 import type { Producto } from '@/core/types';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { MaterialIcons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { QtyStepper } from './qty-stepper';
 
 export type CartLine = {
   producto: Producto;
@@ -20,6 +24,7 @@ function lineCount(cart: CartLine[]) {
   return cart.reduce((n, l) => n + l.cantidad, 0);
 }
 
+/** Carrito del POS: encabezado con contador y una tarjeta por producto con su stepper. */
 export function CartLinesList({ cart, onChangeQty, onScanPress }: Props) {
   const scheme = useColorScheme();
   const c = Colors[scheme ?? 'light'];
@@ -27,107 +32,101 @@ export function CartLinesList({ cart, onChangeQty, onScanPress }: Props) {
   const empty = cart.length === 0;
 
   return (
-    <View style={[styles.panel, { borderColor: c.tint, backgroundColor: c.card }]}>
+    <View style={[cardElevationShadow(), styles.panel, { borderColor: c.cardBorder, backgroundColor: c.card }]}>
       <View style={styles.panelHeader}>
+        <IconTile icon="shopping-cart" size={32} />
         <Text style={[styles.panelTitle, { color: c.text }]}>Carrito</Text>
         <View style={styles.headerActions}>
           {onScanPress ? (
-            <Pressable onPress={onScanPress} style={[styles.scanBtn, { backgroundColor: c.tint }]}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={onScanPress}
+              style={({ pressed }) => [styles.scanBtn, { backgroundColor: c.tint, opacity: pressed ? 0.85 : 1 }]}>
+              <MaterialIcons name="qr-code-scanner" size={16} color={c.onPrimary} />
               <Text style={[styles.scanBtnText, { color: c.onPrimary }]}>Escanear</Text>
             </Pressable>
           ) : null}
-          <View style={[styles.badge, { backgroundColor: c.tintMuted }]}>
-            <Text style={[styles.badgeText, { color: c.tint }]}>{count}</Text>
+          <View
+            style={[styles.badge, { backgroundColor: empty ? c.borderSubtle : c.tint }]}
+            accessibilityLabel={`${count} unidades en el carrito`}>
+            <Text style={[styles.badgeText, { color: empty ? c.textSecondary : c.onPrimary }]}>{count}</Text>
           </View>
         </View>
       </View>
-      {empty ? (
-        <Text style={[styles.panelHint, { color: c.textSecondary }]}>
-          Aquí verás cada producto al escanear.
-        </Text>
-      ) : null}
 
       {empty ? (
-        <View style={[styles.emptyBox, { borderColor: c.border }]}>
-          <Text style={[styles.emptyTitle, { color: c.textMuted }]}>Sin productos aún</Text>
-          <Text style={[styles.emptySub, { color: c.textMuted }]}>Toca &quot;Escanear&quot; para agregar productos</Text>
+        <View style={[styles.emptyBox, { borderColor: c.border, backgroundColor: c.background }]}>
+          <MaterialIcons name="add-shopping-cart" size={30} color={c.textMuted} />
+          <Text style={[styles.emptyTitle, { color: c.textSecondary }]}>Sin productos aún</Text>
+          <Text style={[styles.emptySub, { color: c.textMuted }]}>
+            Busca arriba por nombre, código o código de barras, o escanéalo.
+          </Text>
         </View>
       ) : (
         <View style={styles.list}>
-          {cart.map((item) => {
-            const atMax =
-              item.stockDisponible !== null && item.cantidad >= item.stockDisponible;
-            return (
-              <View
-                key={item.producto.id}
-                style={[styles.lineRow, { backgroundColor: c.backgroundPaper, borderColor: c.cardBorder }]}>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={[styles.lineTitle, { color: c.text }]} numberOfLines={2}>
-                    {item.producto.nombre}
-                  </Text>
-                  <Text style={[styles.lineSub, { color: c.textSecondary }]}>
-                    {formatCurrency(item.producto.precioVenta)} c/u ·{' '}
-                    {formatCurrency(item.producto.precioVenta * item.cantidad)}
-                  </Text>
-                  {item.stockDisponible !== null ? (
-                    <Text
-                      style={[
-                        styles.stockHint,
-                        { color: atMax ? c.error : c.textMuted },
-                      ]}>
-                      {atMax
-                        ? `Máx. disponible: ${item.stockDisponible}`
-                        : `Disponible: ${item.stockDisponible}`}
-                    </Text>
-                  ) : null}
-                </View>
-                <View style={styles.qtyRow}>
-                  <Pressable
-                    style={[styles.qtyBtn, { backgroundColor: c.borderSubtle }]}
-                    onPress={() => onChangeQty(item.producto.id, item.cantidad - 1)}>
-                    <Text style={[styles.qtyBtnText, { color: c.text }]}>−</Text>
-                  </Pressable>
-                  <Text style={[styles.qtyVal, { color: c.text }]}>{item.cantidad}</Text>
-                  <Pressable
-                    style={[
-                      styles.qtyBtn,
-                      {
-                        backgroundColor: atMax ? c.borderSubtle : c.borderSubtle,
-                        opacity: atMax ? 0.35 : 1,
-                      },
-                    ]}
-                    onPress={() => {
-                      if (!atMax) onChangeQty(item.producto.id, item.cantidad + 1);
-                    }}
-                    disabled={atMax}
-                    accessibilityLabel={atMax ? 'Stock máximo alcanzado' : 'Aumentar cantidad'}>
-                    <Text style={[styles.qtyBtnText, { color: c.text }]}>+</Text>
-                  </Pressable>
-                </View>
-              </View>
-            );
-          })}
+          {cart.map((item) => (
+            <CartLineCard key={item.producto.id} item={item} onChangeQty={onChangeQty} />
+          ))}
         </View>
       )}
     </View>
   );
 }
 
+function CartLineCard({
+  item,
+  onChangeQty,
+}: {
+  item: CartLine;
+  onChangeQty: (productoId: string, qty: number) => void;
+}) {
+  const c = Colors[useColorScheme() ?? 'light'];
+  const atMax = item.stockDisponible !== null && item.cantidad >= item.stockDisponible;
+  const subtotal = item.producto.precioVenta * item.cantidad;
+  return (
+    <View style={[styles.lineRow, { backgroundColor: c.background, borderColor: c.borderSubtle }]}>
+      <View style={styles.lineTop}>
+        <Text style={[styles.lineTitle, { color: c.text }]} numberOfLines={2}>
+          {item.producto.nombre}
+        </Text>
+      </View>
+      <Text style={[styles.lineSub, { color: c.textSecondary }]}>
+        {formatCurrency(item.producto.precioVenta)} c/u ·{' '}
+        <Text style={[styles.lineSubtotal, { color: c.text }]}>{formatCurrency(subtotal)}</Text>
+      </Text>
+      <View style={styles.lineBottom}>
+        {item.stockDisponible !== null ? (
+          <View style={[styles.stockPill, { backgroundColor: atMax ? c.error + '1A' : c.borderSubtle }]}>
+            <Text style={[styles.stockHint, { color: atMax ? c.error : c.textSecondary }]}>
+              {atMax ? `Máx. disponible: ${item.stockDisponible}` : `Disponible: ${item.stockDisponible}`}
+            </Text>
+          </View>
+        ) : (
+          <View />
+        )}
+        <QtyStepper
+          value={item.cantidad}
+          atMax={atMax}
+          onDecrease={() => onChangeQty(item.producto.id, item.cantidad - 1)}
+          onIncrease={() => {
+            if (!atMax) onChangeQty(item.producto.id, item.cantidad + 1);
+          }}
+        />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   panel: {
-    marginTop: 16,
-    borderRadius: 14,
-    borderWidth: 2,
-    padding: 14,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    padding: Spacing.lg,
+    gap: Spacing.md,
   },
-  panelHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 6,
-  },
+  panelHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  panelTitle: { fontSize: 18, fontWeight: '800', letterSpacing: -0.3 },
+  panelTitle: { flex: 1, fontSize: 17, fontWeight: '800', letterSpacing: -0.3 },
   badge: {
     minWidth: 28,
     height: 28,
@@ -137,45 +136,43 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: { fontSize: 14, fontWeight: '800' },
-  panelHint: {
-    fontSize: 12,
-    lineHeight: 16,
-    marginBottom: 10,
-  },
   emptyBox: {
     minHeight: 120,
-    borderRadius: 10,
+    borderRadius: Radius.md,
     borderWidth: 1,
     borderStyle: 'dashed',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 16,
+    padding: Spacing.lg,
+    gap: 4,
   },
-  emptyTitle: { fontSize: 15, fontWeight: '600', marginBottom: 4 },
-  emptySub: { fontSize: 13, textAlign: 'center' },
-  list: { gap: 8 },
+  emptyTitle: { fontSize: 15, fontWeight: '700', marginTop: 4 },
+  emptySub: { fontSize: 13, textAlign: 'center', lineHeight: 18 },
+  list: { gap: Spacing.sm + 2 },
   lineRow: {
+    padding: Spacing.md,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    gap: 4,
+  },
+  lineTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  lineTitle: { flex: 1, fontSize: 15, fontWeight: '700', lineHeight: 20 },
+  lineSub: { fontSize: 13 },
+  lineSubtotal: { fontSize: 14, fontWeight: '800' },
+  lineBottom: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 12,
-    borderRadius: 10,
-    borderWidth: 1,
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 6,
   },
-  lineTitle: { fontSize: 15, fontWeight: '600' },
-  lineSub: { fontSize: 13, marginTop: 3 },
-  stockHint: { fontSize: 12, marginTop: 2, fontWeight: '600' },
-  qtyRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 8 },
-  qtyBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  qtyBtnText: { fontSize: 22, fontWeight: '700' },
-  qtyVal: { fontSize: 17, fontWeight: '800', minWidth: 24, textAlign: 'center' },
+  stockPill: { borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4, flexShrink: 1 },
+  stockHint: { fontSize: 12, fontWeight: '700' },
   scanBtn: {
-    borderRadius: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: Radius.pill,
     paddingVertical: 6,
     paddingHorizontal: 12,
   },

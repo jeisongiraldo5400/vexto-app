@@ -11,15 +11,34 @@ import { usePagoForm } from './hooks';
 import { PagoCreateScreen } from './pago-create-screen';
 import { PagosListScreen } from './pagos-list-screen';
 
-const { apiFetch, postIdempotent } = vi.hoisted(() => ({ apiFetch: vi.fn(), postIdempotent: vi.fn() }));
+const { apiFetch, postIdempotent } = vi.hoisted(() => ({
+  apiFetch: vi.fn(),
+  postIdempotent: vi.fn(),
+}));
 vi.mock('@/core/http/api', () => ({ apiFetch }));
 vi.mock('@/core/http/idempotent', async (orig) => ({
   ...(await orig<typeof import('@/core/http/idempotent')>()),
   postIdempotent,
 }));
 
-const venta = { id: 'v1', numeroFactura: 'FV-7', clienteNombre: 'Ana', total: '100000.00', saldoPendiente: null };
-const pago = { id: 'pg1', ventaId: 'v1', creditoId: null, clienteNombre: 'Ana', numeroFactura: 'FV-7', monto: '40000.00', estado: 'completado', metodoPagoNombre: 'Efectivo', fechaPago: '2026-10-20' };
+const venta = {
+  id: 'v1',
+  numeroFactura: 'FV-7',
+  clienteNombre: 'Ana',
+  total: '100000.00',
+  saldoPendiente: null,
+};
+const pago = {
+  id: 'pg1',
+  ventaId: 'v1',
+  creditoId: null,
+  clienteNombre: 'Ana',
+  numeroFactura: 'FV-7',
+  monto: '40000.00',
+  estado: 'completado',
+  metodoPagoNombre: 'Efectivo',
+  fechaPago: '2026-10-20',
+};
 const lastAlertButtons = () => vi.mocked(Alert.alert).mock.calls.at(-1)![2]!;
 
 beforeEach(() => {
@@ -72,7 +91,13 @@ describe('usePagoForm', () => {
     await result.current.pay();
     const [[path, body, i1], [, , i2]] = postIdempotent.mock.calls;
     expect(path).toBe('pagos');
-    expect(body).toEqual({ ventaId: 'v1', monto: 60000, metodoPagoId: 'm1', referencia: 'ABC', observaciones: undefined });
+    expect(body).toEqual({
+      ventaId: 'v1',
+      monto: 60000,
+      metodoPagoId: 'm1',
+      referencia: 'ABC',
+      observaciones: undefined,
+    });
     expect(i2).toBe(i1);
   });
 
@@ -88,23 +113,24 @@ describe('usePagoForm', () => {
 describe('pantallas de pagos', () => {
   it('lista pagos y abre el registro con permiso', async () => {
     const view = render(withQuery(<PagosListScreen />));
-    await waitFor(() => view.getByText('$40.000 · Completado'));
-    view.press('Registrar pago');
+    await waitFor(() => view.getByText('$40.000') && view.getByText('Completado'));
+    view.press(view.getByProps({ accessibilityLabel: 'Registrar pago' }));
     expect(router.push).toHaveBeenLastCalledWith('/(app)/pagos/nuevo');
   });
 
   it('sin pagos:crear no ofrece registrar', async () => {
     signInAs(makeUser(['pagos:ver'], ['pagos']));
     const view = render(withQuery(<PagosListScreen />));
-    await waitFor(() => view.getByText('$40.000 · Completado'));
-    expect(view.queryByText('Registrar pago')).toBeNull();
+    await waitFor(() => view.getByText('$40.000') && view.getByText('Completado'));
+    expect(view.queryAll((x) => x.props.accessibilityLabel === 'Registrar pago')).toHaveLength(0);
   });
 
   it('registro: busca, confirma el monto y vuelve', async () => {
     const view = render(withQuery(<PagoCreateScreen />));
     view.changeText({ placeholder: 'Número de factura' }, 'FV-7');
     view.press('Buscar venta');
-    await waitFor(() => view.getByText('Saldo pendiente: $60.000'));
+    await waitFor(() => view.getByText('Saldo pendiente'));
+    view.getByText('$60.000');
     view.press('Método de pago: Seleccionar');
     await waitFor(() => view.getByText('Nequi'));
     view.press('Nequi');

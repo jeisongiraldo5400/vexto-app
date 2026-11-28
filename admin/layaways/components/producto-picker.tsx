@@ -1,5 +1,6 @@
 import { useProductosQuery } from "@/admin/products/hooks/use-productos-query";
-import { Card, Field, Line, QueryState } from "@/components/ui/kit";
+import { ListCard } from "@/components/ui/design";
+import { Field, QueryState } from "@/components/ui/kit";
 import { formatCurrency } from "@/core/format";
 import type { Producto } from "@/core/types";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -28,10 +29,14 @@ export function ProductoPicker({ onPick }: { onPick: (p: Producto) => void }) {
         />
       )}
       {results.slice(0, 8).map((p) => (
-        <Card key={p.id} label={`Agregar ${p.nombre}`} onPress={() => onPick(p)}>
-          <Line bold>{p.nombre}</Line>
-          <Line tone="secondary">{`${p.codigo} · ${formatCurrency(Number(p.precioVenta) || 0)}`}</Line>
-        </Card>
+        <ListCard
+          key={p.id}
+          label={`Agregar ${p.nombre}`}
+          onPress={() => onPick(p)}
+          icon="add-shopping-cart"
+          title={p.nombre}
+          subtitle={`${p.codigo} · ${formatCurrency(Number(p.precioVenta) || 0)}`}
+        />
       ))}
     </>
   );

@@ -1,9 +1,14 @@
 import { useAuthStore } from "@/admin/auth/store/auth-store";
 import {
+  Divider,
+  HeroCard,
+  HeroLine,
+  InfoRow,
+  SectionCard,
+} from "@/components/ui/design";
+import {
   ActionButton,
-  Card,
   Field,
-  Heading,
   Line,
   QueryState,
   Screen,
@@ -20,14 +25,15 @@ import {
   revisarCaja,
   type CajaSesionConResumen,
 } from "./adapters";
-import { etiquetaDiferencia, tipoDiferencia } from "./cierre";
+import { etiquetaDiferencia } from "./cierre";
 import { AjustarCierreForm } from "./components/ajustar-cierre-form";
+import { Aviso, AvisoTexto } from "./components/aviso";
+import { CAJA_PRINCIPAL_LABEL } from "./components/caja-principal-badge";
+import { DiferenciaBox, tonoDiferencia } from "./components/diferencia-box";
 import { MovimientosCaja } from "./components/movimientos-caja";
 import { ResumenCaja } from "./components/resumen-caja";
 import { TicketActions } from "./components/ticket-actions";
 import { CAJA_INVALIDATE, useCajaResumenQuery } from "./hooks";
-
-const TONO = { cuadrada: "success", sobrante: "warning", faltante: "error" } as const;
 
 /** Detalle de una sesión: arqueo (en vivo o snapshot del cierre), revisión y comprobante. */
 export function CajaDetailScreen() {
@@ -69,101 +75,108 @@ function CajaDetail({
   const puedeCerrar =
     abierta && can("caja:cerrar") && (propia || can("caja:ver"));
 
+  const esperado = s.efectivoEsperado ?? resumen.efectivo.esperado;
+
   return (
     <Screen>
       {recienCerrada && !abierta ? (
-        <Card>
-          <Line bold tone="success">
-            Caja cerrada correctamente
-          </Line>
+        <Aviso
+          tone={s.diferencia != null ? tonoDiferencia(s.diferencia) : "success"}
+          icon="check-circle"
+          title="Caja cerrada correctamente"
+        >
           {s.diferencia != null ? (
-            <Line bold tone={TONO[tipoDiferencia(s.diferencia)]}>
-              {etiquetaDiferencia(s.diferencia)}
-            </Line>
+            <Line bold>{etiquetaDiferencia(s.diferencia)}</Line>
           ) : null}
-          <Line tone="secondary">
+          <AvisoTexto>
             Comparte o imprime el comprobante para entregar el turno.
-          </Line>
-        </Card>
+          </AvisoTexto>
+        </Aviso>
       ) : null}
 
-      <Card>
-        <Line bold>
-          {`${s.usuarioNombre ?? "Cajero"} · ${ESTADO_CAJA_LABEL[s.estado] ?? s.estado}`}
-        </Line>
-        <Line>{`Apertura: ${formatFechaHora(s.abiertaAt)}`}</Line>
+      <HeroCard
+        eyebrow={s.usuarioNombre ?? "Cajero"}
+        badge={[
+          ESTADO_CAJA_LABEL[s.estado] ?? s.estado,
+          ...(s.esPrincipal ? [CAJA_PRINCIPAL_LABEL] : []),
+        ]}
+        title={abierta ? "Efectivo esperado (en vivo)" : "Efectivo contado"}
+        amount={formatCurrency(
+          abierta ? resumen.efectivo.esperado : (s.efectivoContado ?? 0),
+        )}
+      >
+        <HeroLine icon="schedule">{`Apertura: ${formatFechaHora(s.abiertaAt)}`}</HeroLine>
         {s.cerradaAt ? (
-          <Line>{`Cierre: ${formatFechaHora(s.cerradaAt)}`}</Line>
+          <HeroLine icon="lock">{`Cierre: ${formatFechaHora(s.cerradaAt)}`}</HeroLine>
         ) : null}
         {forzado ? (
-          <Line tone="warning">
-            {`Cierre forzado por ${s.cerradaPorNombre ?? "otro usuario"}`}
-          </Line>
+          <HeroLine icon="gpp-maybe">{`Cierre forzado por ${s.cerradaPorNombre ?? "otro usuario"}`}</HeroLine>
         ) : null}
         {s.sucursalNombre ? (
-          <Line>{`Sucursal: ${s.sucursalNombre}`}</Line>
+          <HeroLine icon="business">{`Sucursal: ${s.sucursalNombre}`}</HeroLine>
         ) : null}
-        {s.almacenNombre ? <Line>{`Almacén: ${s.almacenNombre}`}</Line> : null}
-        <Line>{`Base inicial: ${formatCurrency(s.baseInicial)}`}</Line>
+        {s.almacenNombre ? (
+          <HeroLine icon="store">{`Almacén: ${s.almacenNombre}`}</HeroLine>
+        ) : null}
+        <HeroLine icon="savings">{`Base inicial: ${formatCurrency(s.baseInicial)}`}</HeroLine>
         {s.observacionesApertura ? (
-          <Line tone="secondary">{`Observaciones de apertura: ${s.observacionesApertura}`}</Line>
+          <HeroLine icon="notes">{`Observaciones de apertura: ${s.observacionesApertura}`}</HeroLine>
         ) : null}
-      </Card>
+      </HeroCard>
 
       {!abierta ? (
         <>
-          <Heading>Arqueo de cierre</Heading>
-          <Card>
-            <Line>
-              {`Efectivo esperado: ${formatCurrency(s.efectivoEsperado ?? resumen.efectivo.esperado)}`}
-            </Line>
-            <Line>
-              {`Efectivo contado: ${formatCurrency(s.efectivoContado ?? 0)}`}
-            </Line>
+          <SectionCard title="Arqueo de cierre" icon="fact-check">
+            <InfoRow
+              label="Efectivo esperado"
+              value={formatCurrency(esperado)}
+            />
+            <InfoRow
+              label="Efectivo contado"
+              value={formatCurrency(s.efectivoContado ?? 0)}
+            />
             {s.diferencia != null ? (
-              <Line bold tone={TONO[tipoDiferencia(s.diferencia)]}>
-                {`Diferencia: ${etiquetaDiferencia(s.diferencia)}`}
-              </Line>
+              <DiferenciaBox diferencia={s.diferencia} />
             ) : null}
             {s.observacionesCierre ? (
               <Line tone="secondary">{`Observaciones: ${s.observacionesCierre}`}</Line>
             ) : null}
-          </Card>
+          </SectionCard>
           {s.ajustadaAt ? (
-            <Card>
-              <Line tone="warning">
+            <Aviso tone="warning" icon="edit" title="Cierre ajustado">
+              <AvisoTexto>
                 {`Cierre ajustado por ${s.ajustadaPorNombre ?? "el sistema"} el ${formatFechaHora(s.ajustadaAt)} · Contado original: ${formatCurrency(s.efectivoContadoOriginal ?? 0)}${s.motivoAjuste ? ` · Motivo: ${s.motivoAjuste}` : ""}`}
-              </Line>
-            </Card>
+              </AvisoTexto>
+            </Aviso>
           ) : null}
           {s.denominaciones?.length ? (
-            <>
-              <Heading>Denominaciones contadas</Heading>
-              <Card>
-                {s.denominaciones.map((d) => (
-                  <Line key={d.valor}>
-                    {`${formatCurrency(d.valor)} × ${d.cantidad} = ${formatCurrency(d.valor * d.cantidad)}`}
-                  </Line>
-                ))}
-              </Card>
-            </>
+            <SectionCard title="Denominaciones contadas" icon="toll">
+              {s.denominaciones.map((d) => (
+                <InfoRow
+                  key={d.valor}
+                  label={`${formatCurrency(d.valor)} × ${d.cantidad}`}
+                  value={formatCurrency(d.valor * d.cantidad)}
+                />
+              ))}
+            </SectionCard>
           ) : null}
         </>
       ) : (
-        <Line tone="secondary">
-          Caja abierta: el arqueo se calcula en vivo.
-        </Line>
+        <Aviso tone="info" icon="sync" title="Arqueo en vivo">
+          <AvisoTexto>Caja abierta: el arqueo se calcula en vivo.</AvisoTexto>
+        </Aviso>
       )}
 
       {s.estado === "REVISADA" ? (
-        <Card>
-          <Line bold tone="success">
-            {`Revisada por ${s.revisadaPorNombre ?? "—"} · ${formatFechaHora(s.revisadaAt)}`}
-          </Line>
+        <Aviso
+          tone="success"
+          icon="verified"
+          title={`Revisada por ${s.revisadaPorNombre ?? "—"} · ${formatFechaHora(s.revisadaAt)}`}
+        >
           {s.observacionesRevision ? (
-            <Line tone="secondary">{s.observacionesRevision}</Line>
+            <AvisoTexto>{s.observacionesRevision}</AvisoTexto>
           ) : null}
-        </Card>
+        </Aviso>
       ) : null}
 
       <ResumenCaja resumen={resumen} />
@@ -173,19 +186,17 @@ function CajaDetail({
       />
 
       {!abierta ? (
-        <>
-          <Heading>Comprobante</Heading>
+        <SectionCard title="Comprobante" icon="receipt-long">
           <TicketActions sesion={s} resumen={resumen} />
-        </>
+        </SectionCard>
       ) : null}
 
       {!abierta && can("caja:aprobar") ? (
-        <>
-          <Heading>Ajuste del cierre</Heading>
+        <SectionCard title="Ajuste del cierre" icon="tune">
           {ajustando ? (
             <AjustarCierreForm
               sesion={s}
-              esperado={s.efectivoEsperado ?? resumen.efectivo.esperado}
+              esperado={esperado}
               onDone={() => setAjustando(false)}
             />
           ) : (
@@ -194,18 +205,18 @@ function CajaDetail({
               onPress={() => setAjustando(true)}
             />
           )}
-        </>
+        </SectionCard>
       ) : null}
 
       {s.estado === "CERRADA" && can("caja:aprobar") ? (
-        <>
-          <Heading>Revisión</Heading>
+        <SectionCard title="Revisión" icon="verified">
           <Field
             label="Observaciones de la revisión (opcional)"
             value={observaciones}
             onChange={setObservaciones}
             multiline
           />
+          <Divider />
           <ActionButton
             label="Marcar como revisada"
             variant="primary"
@@ -213,12 +224,13 @@ function CajaDetail({
             disabled={observaciones.trim().length > 1000}
             confirm={{
               title: "Marcar como revisada",
-              message: "Confirmas que revisaste este cierre de caja. ¿Continuar?",
+              message:
+                "Confirmas que revisaste este cierre de caja. ¿Continuar?",
               confirmText: "Marcar revisada",
             }}
             onPress={() => void run(() => revisarCaja(s.id, observaciones))}
           />
-        </>
+        </SectionCard>
       ) : null}
 
       {puedeCerrar ? (

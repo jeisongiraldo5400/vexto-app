@@ -7,6 +7,7 @@ import { render, waitFor } from '@/test-utils/renderer';
 
 import { fetchProductoByCodigoBarras, fetchProductosList } from './adapters/products.adapter';
 import { productsQueryKeys } from './hooks/query-keys';
+import { PLACEHOLDER_BUSQUEDA } from './components/product-search-bar';
 import ProductosScreen from './index';
 
 const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }));
@@ -90,8 +91,8 @@ describe('ProductosScreen', () => {
     await waitFor(() => view.getByText('Producto 1'));
     expect(view.text()).toContain('2 productos');
     expect(view.getByText('$1.234.567')).toBeTruthy();
-    await waitFor(() => view.getByText('1.500 unid.'));
-    expect(view.getByText('Sin stock')).toBeTruthy();
+    await waitFor(() => view.getByText('Disponible · 1.500'));
+    expect(view.getByText('Agotado')).toBeTruthy();
     expect(view.text()).toContain('Almacén: Principal');
   });
 
@@ -103,7 +104,7 @@ describe('ProductosScreen', () => {
     const view = render(withQuery(<ProductosScreen />));
     await waitFor(() => view.getByText('Producto 1'));
     expect(view.text()).toContain('1 producto  ·  Selecciona un almacén para ver stock');
-    expect(view.queryByText('Sin stock')).toBeNull();
+    expect(view.queryByText('Agotado')).toBeNull();
   });
 
   it('elige el almacén activo por código y permite cambiarlo', async () => {
@@ -150,7 +151,120 @@ describe('ProductosScreen', () => {
       '/almacenes': () => [],
     });
     const view = render(withQuery(<ProductosScreen />));
-    view.changeText({ placeholder: 'Buscar por nombre o código' }, 'arroz');
+    view.changeText({ placeholder: PLACEHOLDER_BUSQUEDA }, 'arroz');
     await waitFor(() => view.getByText('Arroz'));
+  });
+
+  it('si falla el stock no marca todo como agotado y lo avisa', async () => {
+    routeApi({
+      '/productos': () => ({ productos: [producto('1')], total: 1 }),
+      '/almacenes': () => [{ id: 'a1', codigo: '01', nombre: 'Principal', activo: true }],
+      '/stock/almacen/a1': () => {
+        throw new ApiError(403, 'Sin permiso');
+      },
+    });
+    const view = render(withQuery(<ProductosScreen />));
+    await waitFor(() => view.getByText('No pudimos cargar el stock de este almacén.'));
+    view.getByText('Producto 1');
+    expect(view.queryByText('Agotado')).toBeNull();
+  });
+
+  it('sin coincidencias exactas muestra los productos parecidos', async () => {
+    routeApi({
+      '/productos/buscar': (url) => {
+        expect(new URL(url, 'http://x').searchParams.get('q')).toBe('cocacola');
+        return [{ id: '7', nombre: 'Coca-Cola 400 ml', codigo: 'CC4', codigoBarras: '770', precioVenta: '3000' }];
+      },
+      '/productos': (url) => ({
+        productos: url.includes('busqueda=cocacola') ? [] : [producto('1')],
+        total: url.includes('busqueda=cocacola') ? 0 : 1,
+      }),
+      '/almacenes': () => [],
+    });
+    const view = render(withQuery(<ProductosScreen />));
+    await waitFor(() => view.getByText('Producto 1'));
+    view.changeText({ placeholder: PLACEHOLDER_BUSQUEDA }, 'cocacola');
+    await waitFor(() => view.getByText('Coca-Cola 400 ml'));
+    expect(view.text()).toContain('Estos son los más parecidos');
+    view.press(view.getByProps({ accessibilityLabel: 'Limpiar búsqueda' }));
+    await waitFor(() => view.getByText('Producto 1'));
+  });
+});
+
+describe('ProductosScreen · escáner', () => {
+  const almacenUnico = () => [{ id: 'a1', codigo: '01', nombre: 'Principal', activo: true }];
+
+  it('escanea un código de barras y abre la ficha del producto con su stock', async () => {
+    routeApi({
+      '/productos/codigo-barras/': (url) => {
+        expect(url).toBe('/productos/codigo-barras/7701234');
+        return producto('5', { nombre: 'Arroz Diana', codigoBarras: '7701234', stockMinimo: 10 } as Partial<Producto>);
+      },
+      '/productos': () => ({ productos: [producto('1')], total: 1 }),
+      '/almacenes': almacenUnico,
+      '/stock/almacen/a1': () => ({ stocks: [{ productoId: '5', cantidadDisponible: 4 }], total: 1 }),
+    });
+    const view = render(withQuery(<ProductosScreen />));
+    await waitFor(() => view.getByText('Producto 1'));
+    view.press('Escanear');
+    const cam = view.queryAll((n) => n.type === 'CameraView')[0];
+    expect(cam).toBeTruthy();
+    view.fire(cam, 'onBarcodeScanned', { data: ' 7701234 ' });
+    await waitFor(() => view.getByText('Detalle del producto'), 2500);
+    expect(view.queryAll((n) => n.type === 'CameraView')).toHaveLength(0);
+    expect(view.text()).toContain('Arroz Diana');
+    expect(view.text()).toContain('Código de barras 7701234');
+    await waitFor(() => view.getByText('4 unid.'));
+    view.getByText('Pocas');
+    view.press(view.getByProps({ accessibilityLabel: 'Cerrar detalle' }));
+    expect(view.queryByText('Detalle del producto')).toBeNull();
+  });
+
+  it('si el código no es un código de barras, lo busca por nombre o código', async () => {
+    routeApi({
+      '/productos/codigo-barras/': () => {
+        throw new ApiError(404, 'No encontrado');
+      },
+      '/productos': (url) =>
+        url.includes('busqueda=C-9')
+          ? { productos: [producto('9', { nombre: 'Cable HDMI' })], total: 1 }
+          : { productos: [producto('1')], total: 1 },
+      '/almacenes': () => [],
+    });
+    const view = render(withQuery(<ProductosScreen />));
+    await waitFor(() => view.getByText('Producto 1'));
+    view.press('Escanear');
+    view.fire(view.queryAll((n) => n.type === 'CameraView')[0], 'onBarcodeScanned', { data: 'C-9' });
+    await waitFor(() => view.getByText('Cable HDMI'));
+    expect(view.text()).toContain('Ningún producto tiene el código de barras C-9');
+    expect(view.getByProps({ placeholder: PLACEHOLDER_BUSQUEDA }).props.value).toBe('C-9');
+  });
+
+  it('un fallo de red se informa dentro del escáner', async () => {
+    routeApi({
+      '/productos/codigo-barras/': () => {
+        throw new ApiError(0, 'Network Error');
+      },
+      '/productos': () => ({ productos: [producto('1')], total: 1 }),
+      '/almacenes': () => [],
+    });
+    const view = render(withQuery(<ProductosScreen />));
+    await waitFor(() => view.getByText('Producto 1'));
+    view.press('Escanear');
+    view.fire(view.queryAll((n) => n.type === 'CameraView')[0], 'onBarcodeScanned', { data: '123' });
+    await waitFor(() => view.getByText('No se pudo consultar el producto. Revisa la conexión o los permisos.'));
+    expect(view.queryAll((n) => n.type === 'CameraView')).toHaveLength(1);
+  });
+
+  it('tocar un producto abre su ficha', async () => {
+    routeApi({
+      '/productos': () => ({ productos: [producto('1', { precioVenta: 2500 })], total: 1 }),
+      '/almacenes': () => [],
+    });
+    const view = render(withQuery(<ProductosScreen />));
+    await waitFor(() => view.getByText('Producto 1'));
+    view.press('Producto 1');
+    view.getByText('Detalle del producto');
+    expect(view.text()).toContain('Selecciona un almacén para ver el stock.');
   });
 });

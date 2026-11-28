@@ -1,12 +1,15 @@
-import { Colors, primaryGlowShadow } from '@/constants/theme';
-import { formatCurrency } from '@/core/format';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Colors, Radius, Spacing, primaryGlowShadow } from '@/constants/theme';
+import { formatCurrency, formatNumber } from '@/core/format';
+import { MaterialIcons } from '@expo/vector-icons';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 type Props = {
   c: (typeof Colors)[keyof typeof Colors];
+  /** Espacio inferior: la barra de pestañas flotante (ver `useTabBarSpace`). */
   bottomInset: number;
-  footerLift: number;
   total: number;
+  /** Unidades en el carrito (opcional, se muestra junto al total). */
+  unidades?: number;
   submitErr: string | null;
   ventaPending: boolean;
   creditoPending: boolean;
@@ -14,93 +17,163 @@ type Props = {
   onCredito: () => void;
 };
 
-/** Pie fijo del POS: total, error de envío y botones de cobro/crédito. */
+/** Pie fijo del POS: total destacado, error de envío y botones de cobro/crédito. */
 export function VentaFooter({
   c,
   bottomInset,
-  footerLift,
   total,
+  unidades,
   submitErr,
   ventaPending,
   creditoPending,
   onCobrar,
   onCredito,
 }: Props) {
+  const busy = ventaPending || creditoPending;
   return (
     <View
       style={[
         styles.footer,
+        footerShadow(),
         {
-          borderTopColor: c.border,
-          backgroundColor: c.background,
-          paddingBottom: bottomInset + 8,
-          marginBottom: footerLift,
+          borderColor: c.cardBorder,
+          backgroundColor: c.backgroundPaper,
+          paddingBottom: bottomInset + Spacing.sm,
         },
       ]}>
       <View style={styles.totalRow}>
-        <Text style={[styles.totalLabel, { color: c.textSecondary }]}>Total aprox.</Text>
-        <Text style={[styles.totalValue, { color: c.text }]}>{formatCurrency(total)}</Text>
+        <View style={{ gap: 2 }}>
+          <Text style={[styles.totalLabel, { color: c.textSecondary }]}>Total aprox.</Text>
+          {unidades ? (
+            <Text style={[styles.unidades, { color: c.textMuted }]}>
+              {`${formatNumber(unidades)} ${unidades === 1 ? 'unidad' : 'unidades'}`}
+            </Text>
+          ) : null}
+        </View>
+        <Text style={[styles.totalValue, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit>
+          {formatCurrency(total)}
+        </Text>
       </View>
 
-      {submitErr ? <Text style={[styles.warn, { color: c.error }]}>{submitErr}</Text> : null}
+      {submitErr ? (
+        <View style={[styles.errBox, { backgroundColor: c.error + '14', borderColor: c.error + '40' }]}>
+          <MaterialIcons name="error-outline" size={18} color={c.error} />
+          <Text style={[styles.errText, { color: c.error }]} accessibilityLiveRegion="polite">
+            {submitErr}
+          </Text>
+        </View>
+      ) : null}
 
-      <Pressable
-        style={({ pressed }) => [
-          styles.confirm,
-          {
-            backgroundColor: c.tint,
-            opacity: ventaPending ? 0.7 : pressed ? 0.92 : 1,
-          },
-          primaryGlowShadow(),
-        ]}
-        onPress={() => void onCobrar()}
-        disabled={ventaPending || creditoPending}>
-        {ventaPending ? (
-          <ActivityIndicator color={c.onPrimary} />
-        ) : (
-          <Text style={[styles.confirmText, { color: c.onPrimary }]}>Cobrar venta</Text>
-        )}
-      </Pressable>
+      <View style={styles.actions}>
+        <Pressable
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            styles.creditoBtn,
+            {
+              borderColor: c.tint,
+              backgroundColor: pressed ? c.tintMuted : 'transparent',
+              opacity: creditoPending ? 0.6 : 1,
+            },
+          ]}
+          onPress={() => void onCredito()}
+          disabled={busy}>
+          {creditoPending ? (
+            <ActivityIndicator color={c.tint} />
+          ) : (
+            <>
+              <MaterialIcons name="event-note" size={18} color={c.tint} />
+              <Text style={[styles.creditoBtnText, { color: c.tint }]} numberOfLines={1}>
+                Vender a crédito
+              </Text>
+            </>
+          )}
+        </Pressable>
 
-      <Pressable
-        style={({ pressed }) => [
-          styles.creditoBtn,
-          {
-            borderColor: c.tint,
-            opacity: creditoPending ? 0.7 : pressed ? 0.92 : 1,
-          },
-        ]}
-        onPress={() => void onCredito()}
-        disabled={ventaPending || creditoPending}>
-        <Text style={[styles.creditoBtnText, { color: c.tint }]}>Vender a crédito</Text>
-      </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            styles.confirm,
+            primaryGlowShadow(),
+            { backgroundColor: c.tint, opacity: ventaPending ? 0.7 : pressed ? 0.9 : 1 },
+          ]}
+          onPress={() => void onCobrar()}
+          disabled={busy}>
+          {ventaPending ? (
+            <ActivityIndicator color={c.onPrimary} />
+          ) : (
+            <>
+              <MaterialIcons name="point-of-sale" size={20} color={c.onPrimary} />
+              <Text style={[styles.confirmText, { color: c.onPrimary }]} numberOfLines={1}>
+                Registrar venta
+              </Text>
+            </>
+          )}
+        </Pressable>
+      </View>
     </View>
   );
 }
 
+/** Sombra hacia arriba para separar el pie del contenido que se desplaza. */
+function footerShadow() {
+  return Platform.select({
+    ios: { shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.06, shadowRadius: 12 },
+    android: { elevation: 12 },
+    default: {},
+  });
+}
+
 const styles = StyleSheet.create({
-  warn: { marginTop: 8, fontSize: 14 },
   footer: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md,
+    borderTopLeftRadius: Radius.xl,
+    borderTopRightRadius: Radius.xl,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: 0,
+    gap: Spacing.sm + 2,
   },
   totalRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    gap: Spacing.md,
   },
-  totalLabel: { fontSize: 15, fontWeight: '600' },
-  totalValue: { fontSize: 22, fontWeight: '800' },
-  confirm: { borderRadius: 12, paddingVertical: 16, alignItems: 'center', marginTop: 4 },
-  confirmText: { fontSize: 17, fontWeight: '700' },
-  creditoBtn: {
-    borderRadius: 12,
-    paddingVertical: 14,
+  totalLabel: { fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4 },
+  unidades: { fontSize: 12, fontWeight: '500' },
+  totalValue: { flexShrink: 1, fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
+  errBox: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 8,
-    borderWidth: 1.5,
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
   },
-  creditoBtnText: { fontSize: 16, fontWeight: '700' },
+  errText: { flex: 1, fontSize: 13, fontWeight: '600', lineHeight: 18 },
+  actions: { flexDirection: 'row', gap: Spacing.sm + 2 },
+  creditoBtn: {
+    flex: 1,
+    minHeight: 52,
+    borderRadius: Radius.md,
+    borderWidth: 1.5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 8,
+  },
+  creditoBtnText: { fontSize: 15, fontWeight: '700', flexShrink: 1 },
+  confirm: {
+    flex: 1.4,
+    minHeight: 52,
+    borderRadius: Radius.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 8,
+  },
+  confirmText: { fontSize: 17, fontWeight: '800', flexShrink: 1 },
 });

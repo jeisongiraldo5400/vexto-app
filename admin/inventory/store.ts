@@ -1,4 +1,4 @@
-import * as SecureStore from "expo-secure-store";
+import { secureKv as SecureStore } from "@/core/storage/secure-kv";
 import { create } from "zustand";
 
 const clave = (empresaId: string) => `vexto_inventario_almacen_${empresaId}`;

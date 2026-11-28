@@ -1,13 +1,17 @@
 import type { WarrantyForm } from "@/admin/repairs/hooks";
+import { Badge, Divider, SectionCard } from "@/components/ui/design";
+import { formatDateLabel } from "@/core/format";
 import { View } from "react-native";
 import {
   RButton,
   RField,
-  RHeading,
+  RItem,
+  RSubheading,
   RText,
   useRepairDetailCtx,
   type SectionProps,
 } from "./repair-ui";
+import { miscLabel, miscTone } from "./repair-status";
 
 /** Creación de garantías y gestión de reclamos. */
 export function WarrantiesSection({
@@ -16,33 +20,42 @@ export function WarrantiesSection({
 }: Pick<SectionProps, "order"> & { form: WarrantyForm }) {
   const { can } = useRepairDetailCtx();
   if (!can("garantias:ver")) return null;
+  const warranties = o.garantias ?? [];
+  const canCreate =
+    can("garantias:crear") && ["READY_FOR_PICKUP", "DELIVERED"].includes(o.status);
   return (
-    <>
-      <RHeading>Garantías</RHeading>
-      {can("garantias:crear") &&
-        ["READY_FOR_PICKUP", "DELIVERED"].includes(o.status) && (
-          <>
-            <RField
-              label="Días"
-              value={form.days}
-              onChange={form.setDays}
-              kind="int"
-            />
-            <RField
-              label="Condiciones"
-              value={form.terms}
-              onChange={form.setTerms}
-            />
-            <RButton
-              label="Crear garantía"
-              action={form.create}
-              disabled={form.invalid}
-            />
-          </>
-        )}
-      {(o.garantias ?? []).map((w) => (
-        <View key={w.id} style={{ gap: 8 }}>
-          <RText>{`${w.coverage} · ${w.expires_at}`}</RText>
+    <SectionCard title="Garantías" icon="shield">
+      {warranties.length === 0 && !canCreate ? (
+        <RText tone="secondary">Sin garantías registradas.</RText>
+      ) : null}
+      {canCreate && (
+        <>
+          <RSubheading>Nueva garantía</RSubheading>
+          <RField
+            label="Días"
+            value={form.days}
+            onChange={form.setDays}
+            kind="int"
+          />
+          <RField
+            label="Condiciones"
+            value={form.terms}
+            onChange={form.setTerms}
+            multiline
+          />
+          <RButton
+            label="Crear garantía"
+            variant="primary"
+            action={form.create}
+            disabled={form.invalid}
+          />
+          {warranties.length > 0 ? <Divider /> : null}
+        </>
+      )}
+      {warranties.map((w) => (
+        <RItem key={w.id}>
+          <RText bold>{w.coverage}</RText>
+          <RText tone="secondary">{`Vence: ${formatDateLabel(w.expires_at)}`}</RText>
           {can("garantias:editar") && (
             <>
               <RField
@@ -56,26 +69,44 @@ export function WarrantiesSection({
                 disabled={!form.reasons[w.id]?.trim()}
               />
               {(w.reclamos ?? []).map((claim) => (
-                <View key={claim.id}>
-                  <RText>{`${claim.reason} · ${claim.status}`}</RText>
+                <View key={claim.id} style={{ gap: 8, marginTop: 4 }}>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <RText>{claim.reason}</RText>
+                    </View>
+                    <Badge label={miscLabel(claim.status)} tone={miscTone(claim.status)} />
+                  </View>
                   {claim.status === "OPEN" && (
-                    <>
-                      <RButton
-                        label="Resolver"
-                        action={() => form.resolveClaim(claim.id, "RESOLVED")}
-                      />
-                      <RButton
-                        label="Rechazar"
-                        action={() => form.resolveClaim(claim.id, "REJECTED")}
-                      />
-                    </>
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      <View style={{ flex: 1 }}>
+                        <RButton
+                          label="Resolver"
+                          variant="primary"
+                          action={() => form.resolveClaim(claim.id, "RESOLVED")}
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <RButton
+                          label="Rechazar"
+                          variant="danger"
+                          action={() => form.resolveClaim(claim.id, "REJECTED")}
+                        />
+                      </View>
+                    </View>
                   )}
                 </View>
               ))}
             </>
           )}
-        </View>
+        </RItem>
       ))}
-    </>
+    </SectionCard>
   );
 }

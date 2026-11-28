@@ -1,24 +1,23 @@
 import { useAuthStore } from "@/admin/auth/store/auth-store";
+import { HeaderAction } from "@/components/ui/header-action";
+import { EmptyState } from "@/components/ui/design";
 import {
   ActionButton,
-  Card,
   Chips,
-  Line,
   Pager,
   QueryState,
   Screen,
   Title,
 } from "@/components/ui/kit";
-import { formatCurrency, formatDateLabel } from "@/core/format";
 import { canAccess } from "@/core/permissions";
 import { type Href, useRouter } from "expo-router";
 import { useState } from "react";
 
 import {
   ESTADO_SEPARADO_FILTROS,
-  ESTADO_SEPARADO_LABEL,
   SEPARADOS_PAGE_SIZE,
 } from "./adapters";
+import { SeparadoRow } from "./components/separado-row";
 import { useSeparadosQuery } from "./hooks";
 
 export function SeparadosListScreen() {
@@ -35,9 +34,9 @@ export function SeparadosListScreen() {
         Separados
       </Title>
       {canAccess(user, "ventas", "separados:crear") && (
-        <ActionButton
+        <HeaderAction
           label="Nuevo separado"
-          variant="primary"
+          icon="add"
           onPress={() => router.push("/(app)/separados/nuevo" as Href)}
         />
       )}
@@ -53,25 +52,16 @@ export function SeparadosListScreen() {
         isLoading={q.isLoading}
         error={q.error}
         onRetry={() => void q.refetch()}
-        empty={!q.isLoading && items.length === 0 && "No hay separados."}
       />
+      {!q.isLoading && !q.error && items.length === 0 ? (
+        <EmptyState icon="bookmark-border" title="No hay separados." />
+      ) : null}
       {items.map((s) => (
-        <Card
+        <SeparadoRow
           key={s.id}
-          label={`Separado ${s.numeroSeparado ?? ""}`.trim()}
+          separado={s}
           onPress={() => router.push(`/(app)/separados/${s.id}` as Href)}
-        >
-          <Line bold>
-            {`${s.numeroSeparado ?? "Separado"} · ${ESTADO_SEPARADO_LABEL[s.estado] ?? s.estado}`}
-          </Line>
-          <Line>{s.clienteNombre ?? "Cliente"}</Line>
-          <Line tone="secondary">
-            {`Total ${formatCurrency(s.total)} · Saldo ${formatCurrency(s.saldoPendiente)}`}
-          </Line>
-          <Line tone="secondary">
-            {`Retiro hasta ${formatDateLabel(s.fechaLimiteRetiro ?? "")}`}
-          </Line>
-        </Card>
+        />
       ))}
       {(q.data?.total ?? 0) > SEPARADOS_PAGE_SIZE && (
         <Pager

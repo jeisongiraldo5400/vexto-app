@@ -41,10 +41,11 @@ describe("acceso móvil por permisos y licencia", () => {
     expect(canOpenPath(user(["inventario:crear"], ["inventario"]), "/inventario/movimiento")).toBe(true);
     expect(canOpenPath(user(["inventario:ver"], []), "/inventario")).toBe(false);
   });
-  it("chat guiado requiere el módulo POS y permiso de venta (ya no el de IA)", () => {
-    expect(canOpenPath(user([], ["pos"]), "/chat-venta")).toBe(false);
+  it("venta por chat requiere el módulo Venta por chat y permiso de venta (no basta el POS)", () => {
+    expect(canOpenPath(user([], ["chat_ventas"]), "/chat-venta")).toBe(false);
+    expect(canOpenPath(user(["pos:crear"], ["pos"]), "/chat-venta")).toBe(false);
     expect(
-      canOpenPath(user(["pos:crear"], ["pos"]), "/chat-venta"),
+      canOpenPath(user(["pos:crear"], ["pos", "chat_ventas"]), "/chat-venta"),
     ).toBe(true);
   });
   it("las pestañas Venta y Reparaciones conservan la lógica previa del layout", () => {
@@ -118,6 +119,16 @@ describe("módulos de gestión (clientes, separados, créditos, pagos, devolucio
     expect(canOpenPath(user([], []), "/perfil")).toBe(true);
     expect(canOpenPath(null, "/perfil")).toBe(false);
   });
+  it("balance: solo administradores con el módulo reportes y reportes:ver", () => {
+    const admin = (p: string[], m: string[]) => ({ ...user(p, m), rol: { id: "r", codigo: "admin", nombre: "Administrador" } });
+    expect(canOpenPath(admin(["reportes:ver"], ["reportes"]), "/(app)/balance")).toBe(true);
+    // Un cajero o vendedor con reportes:ver no lo ve.
+    expect(canOpenPath(user(["reportes:ver"], ["reportes"]), "/(app)/balance")).toBe(false);
+    expect(canOpenPath(admin(["reportes:ver"], []), "/balance")).toBe(false);
+    expect(canOpenPath(user(["reportes:ver"], []), "/balance")).toBe(false);
+    expect(canOpenPath(user(["ventas:ver", "gastos:ver"], ["reportes", "ventas", "finanzas"]), "/balance")).toBe(false);
+    expect(canOpenPath(null, "/balance")).toBe(false);
+  });
   it("caja: exige el módulo y algún permiso; el cierre exige caja:cerrar", () => {
     const cajero = user(["caja:abrir", "caja:movimientos"], ["caja"]);
     for (const path of ["/caja", "/(app)/caja", "/caja/historial", "/caja/abc-123"])
@@ -131,6 +142,12 @@ describe("módulos de gestión (clientes, separados, créditos, pagos, devolucio
     const supervisor = user(["caja:ver", "caja:aprobar"], ["caja"]);
     expect(canOpenPath(supervisor, "/caja/abc-123")).toBe(true);
     expect(canOpenPath(supervisor, "/caja/cerrar")).toBe(false);
+  });
+  it("caja: entregar efectivo exige caja:movimientos o caja:cerrar", () => {
+    expect(canOpenPath(user(["caja:movimientos"], ["caja"]), "/(app)/caja/entregar")).toBe(true);
+    expect(canOpenPath(user(["caja:cerrar"], ["caja"]), "/caja/entregar")).toBe(true);
+    expect(canOpenPath(user(["caja:abrir", "caja:ver", "caja:aprobar"], ["caja"]), "/caja/entregar")).toBe(false);
+    expect(canOpenPath(user(["caja:movimientos"], []), "/caja/entregar")).toBe(false);
   });
   it("caja: sin módulo o sin permisos de caja no se abre", () => {
     expect(canOpenPath(user(["caja:abrir", "caja:cerrar"], ["pos"]), "/caja")).toBe(false);

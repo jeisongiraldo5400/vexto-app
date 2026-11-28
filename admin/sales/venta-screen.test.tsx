@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { Keyboard } from 'react-native';
+
 import { ApiError } from '@/core/http/api-error';
 import { createTestQueryClient, makeUser, signInAs, withQuery } from '@/test-utils/fixtures';
 import { render, waitFor } from '@/test-utils/renderer';
@@ -7,6 +9,7 @@ import { render, waitFor } from '@/test-utils/renderer';
 import VentaScreen from './index';
 
 const m = vi.hoisted(() => ({
+  buscarProductosVenta: vi.fn(),
   fetchAlmacenes: vi.fn(),
   fetchMetodosPago: vi.fn(),
   fetchStockProductoAlmacen: vi.fn(),
@@ -24,6 +27,9 @@ vi.mock('@/admin/sales/adapters/sales.adapter', () => ({
 vi.mock('@/admin/sales/adapters/credito.adapter', async (orig) => ({
   ...(await orig<typeof import('@/admin/sales/adapters/credito.adapter')>()),
   crearVentaCredito: m.crearVentaCredito,
+}));
+vi.mock('@/admin/sales/adapters/productos-busqueda.adapter', () => ({
+  buscarProductosVenta: (q: string) => m.buscarProductosVenta(q),
 }));
 vi.mock('@/admin/products/adapters/products.adapter', () => ({ fetchProductoByCodigoBarras: m.fetchProductoByCodigoBarras }));
 vi.mock('@/admin/sales/adapters/clientes.adapter', () => ({ fetchClientesBusqueda: m.fetchClientesBusqueda, crearCliente: vi.fn() }));
@@ -82,7 +88,7 @@ describe('VentaScreen', () => {
 
   it('no abre el cobro con el carrito vacío', async () => {
     const { view } = await setup();
-    view.press('Cobrar venta');
+    view.press('Registrar venta');
     expect(view.text()).toContain('Agrega al menos un producto al carrito.');
     expect(view.queryByText('Confirmar cobro')).toBeNull();
   });
@@ -103,8 +109,9 @@ describe('VentaScreen', () => {
     expect(view.text()).toContain('Disponible: 5');
     expect(m.fetchStockProductoAlmacen).toHaveBeenCalledWith('p1', 'a1');
 
-    view.press('Cobrar venta');
-    const recibido = view.queryAll((n) => n.type === 'TextInput')[1];
+    view.press('Registrar venta');
+    // [0] es el buscador de productos, [1] el monto y [2] el recibido.
+    const recibido = view.queryAll((n) => n.type === 'TextInput')[2];
     view.changeText(recibido, '100.000');
     view.press('Confirmar cobro');
     await waitFor(() => view.getByText('Factura F-1'));
@@ -128,7 +135,7 @@ describe('VentaScreen', () => {
       .mockResolvedValue({ id: 'v1', numeroFactura: 'F-2', total: 25000, items: [] });
     const { view } = await setup();
     await addProduct(view, '1');
-    view.press('Cobrar venta');
+    view.press('Registrar venta');
     view.press('Efectivo'); // quita efectivo
     view.press('Nequi'); // primer método: toma el total
     view.press('Confirmar cobro');
@@ -174,5 +181,35 @@ describe('VentaScreen', () => {
       },
       expect.any(String),
     );
+  });
+
+  it('agrega un producto escribiendo su nombre (sin escanear)', async () => {
+    m.buscarProductosVenta.mockResolvedValue([
+      { id: 'p1', nombre: 'Cargador', codigo: 'C1', codigoBarras: null, precioVenta: 25000, unidadMedidaId: '', estado: 'activo' },
+    ]);
+    const { view } = await setup();
+    view.changeText({ accessibilityLabel: 'Buscar producto' }, 'cargdor');
+    await waitFor(() => view.getByProps({ accessibilityLabel: 'Agregar Cargador' }));
+    expect(m.buscarProductosVenta).toHaveBeenCalledWith('cargdor');
+    view.press(view.getByProps({ accessibilityLabel: 'Agregar Cargador' }));
+    await waitFor(() => view.getByProps({ accessibilityLabel: 'Número 3' }));
+    view.press(view.getByProps({ accessibilityLabel: 'Número 3' }));
+    view.press(view.getByProps({ accessibilityLabel: 'Agregar al carrito' }));
+    await waitFor(() => expect(view.text()).toContain('$25.000 c/u · $75.000'));
+  });
+
+  it('con el teclado abierto oculta el pie para no tapar el buscador', async () => {
+    const { view } = await setup();
+    const listener = (event: string) =>
+      vi.mocked(Keyboard.addListener).mock.calls.filter(([e]) => e === event).at(-1)![1] as (e: unknown) => void;
+    view.getByText('Registrar venta');
+    listener('keyboardWillShow')({ endCoordinates: { height: 320 } });
+    view.rerender();
+    expect(view.queryByText('Registrar venta')).toBeNull();
+    expect(view.queryByText('Total aprox.')).toBeNull();
+    expect(view.getByProps({ accessibilityLabel: 'Buscar producto' })).toBeTruthy();
+    listener('keyboardWillHide')({});
+    view.rerender();
+    view.getByText('Registrar venta');
   });
 });

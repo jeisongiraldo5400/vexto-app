@@ -1,6 +1,6 @@
 import { useAuthStore } from "@/admin/auth/store/auth-store";
+import { EmptyState, SectionCard } from "@/components/ui/design";
 import {
-  Card,
   Chips,
   Field,
   Line,
@@ -9,7 +9,6 @@ import {
   Screen,
   Title,
 } from "@/components/ui/kit";
-import { formatCurrency } from "@/core/format";
 import { canAccess } from "@/core/permissions";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { type Href, useRouter } from "expo-router";
@@ -19,16 +18,13 @@ import {
   CAJA_PAGE_SIZE,
   DIFERENCIA_FILTROS,
   ESTADO_CAJA_FILTROS,
-  ESTADO_CAJA_LABEL,
-  formatFechaHora,
 } from "./adapters";
-import { etiquetaDiferencia, tipoDiferencia } from "./cierre";
+import { SesionRow } from "./components/sesion-row";
 import { useCajaSesionesQuery } from "./hooks";
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 /** Solo se filtra por una fecha completa; mientras se escribe se ignora. */
 const fechaValida = (v: string) => (YMD.test(v.trim()) ? v.trim() : "");
-const TONO = { cuadrada: "success", sobrante: "warning", faltante: "error" } as const;
 
 /** Sesiones de caja: las propias o, con `caja:ver`, las de toda la empresa. */
 export function CajaHistorialScreen() {
@@ -50,10 +46,12 @@ export function CajaHistorialScreen() {
     page,
   );
   const items = q.data?.sesiones ?? [];
-  const reset = <T,>(set: (v: T) => void) => (v: T) => {
-    set(v);
-    setPage(1);
-  };
+  const reset =
+    <T,>(set: (v: T) => void) =>
+    (v: T) => {
+      set(v);
+      setPage(1);
+    };
   const fechaInvalida = [desde, hasta].some(
     (v) => v.trim() !== "" && !YMD.test(v.trim()),
   );
@@ -62,69 +60,56 @@ export function CajaHistorialScreen() {
     <Screen>
       <Title
         subtitle={
-          verTodas
-            ? "Todas las cajas de la empresa."
-            : "Tus sesiones de caja."
+          verTodas ? "Todas las cajas de la empresa." : "Tus sesiones de caja."
         }
       >
         Historial de cajas
       </Title>
-      <Chips
-        options={ESTADO_CAJA_FILTROS}
-        value={estado}
-        onChange={reset(setEstado)}
-      />
-      <Chips
-        options={DIFERENCIA_FILTROS}
-        value={conDiferencia}
-        onChange={reset(setConDiferencia)}
-      />
-      <Field
-        label="Desde (AAAA-MM-DD)"
-        value={desde}
-        onChange={reset(setDesde)}
-      />
-      <Field
-        label="Hasta (AAAA-MM-DD)"
-        value={hasta}
-        onChange={reset(setHasta)}
-      />
-      {fechaInvalida ? (
-        <Line tone="secondary">
-          Escribe las fechas completas con el formato AAAA-MM-DD.
-        </Line>
-      ) : null}
+      <SectionCard title="Filtros" icon="filter-list">
+        <Chips
+          options={ESTADO_CAJA_FILTROS}
+          value={estado}
+          onChange={reset(setEstado)}
+        />
+        <Chips
+          options={DIFERENCIA_FILTROS}
+          value={conDiferencia}
+          onChange={reset(setConDiferencia)}
+        />
+        <Field
+          label="Desde (AAAA-MM-DD)"
+          value={desde}
+          onChange={reset(setDesde)}
+        />
+        <Field
+          label="Hasta (AAAA-MM-DD)"
+          value={hasta}
+          onChange={reset(setHasta)}
+        />
+        {fechaInvalida ? (
+          <Line tone="secondary">
+            Escribe las fechas completas con el formato AAAA-MM-DD.
+          </Line>
+        ) : null}
+      </SectionCard>
       <QueryState
         isLoading={q.isLoading}
         error={q.error}
         onRetry={() => void q.refetch()}
-        empty={!q.isLoading && items.length === 0 && "No hay cajas."}
       />
+      {!q.isLoading && !q.error && items.length === 0 ? (
+        <EmptyState
+          icon="point-of-sale"
+          title="No hay cajas."
+          subtitle="Prueba con otros filtros o fechas."
+        />
+      ) : null}
       {items.map((s) => (
-        <Card
+        <SesionRow
           key={s.id}
-          label={`Caja de ${s.usuarioNombre ?? "cajero"} del ${formatFechaHora(s.abiertaAt)}`}
+          sesion={s}
           onPress={() => router.push(`/(app)/caja/${s.id}` as Href)}
-        >
-          <Line bold>
-            {`${s.usuarioNombre ?? "Cajero"} · ${ESTADO_CAJA_LABEL[s.estado] ?? s.estado}`}
-          </Line>
-          <Line tone="secondary">
-            {`Apertura ${formatFechaHora(s.abiertaAt)}` +
-              (s.cerradaAt ? ` · Cierre ${formatFechaHora(s.cerradaAt)}` : "")}
-          </Line>
-          <Line tone="secondary">
-            {`Base ${formatCurrency(s.baseInicial)}` +
-              (s.efectivoContado != null
-                ? ` · Contado ${formatCurrency(s.efectivoContado)}`
-                : "")}
-          </Line>
-          {s.diferencia != null ? (
-            <Line bold tone={TONO[tipoDiferencia(s.diferencia)]}>
-              {etiquetaDiferencia(s.diferencia)}
-            </Line>
-          ) : null}
-        </Card>
+        />
       ))}
       {(q.data?.total ?? 0) > CAJA_PAGE_SIZE && (
         <Pager

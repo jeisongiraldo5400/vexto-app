@@ -1,14 +1,22 @@
 import { changeRepairStatus } from "@/admin/repairs/adapters";
 import { ChoiceField } from "@/admin/repairs/choice-field";
 import type { AssignForm } from "@/admin/repairs/hooks";
+import { Badge, HeroCard, HeroLine, SectionCard } from "@/components/ui/design";
 import { View } from "react-native";
 import {
   RButton,
-  RHeading,
+  RSubheading,
   RText,
   useRepairDetailCtx,
   type SectionProps,
 } from "./repair-ui";
+import {
+  miscLabel,
+  miscTone,
+  priorityLabel,
+  statusAction,
+  statusLabel,
+} from "./repair-status";
 
 const NEXT: Record<string, string[]> = {
   RECEIVED: ["PENDING_DIAGNOSIS", "CANCELLED"],
@@ -32,22 +40,50 @@ const statusPermission = (status: string) =>
       ? "reparaciones:entregar"
       : "reparaciones:editar";
 
+const DESTRUCTIVE = ["CANCELLED", "NOT_REPAIRABLE"];
+
 /** Encabezado de la orden y checklist de recepción. */
 export function RepairSummary({ order: o }: Pick<SectionProps, "order">) {
+  const closed = ["CANCELLED", "NOT_REPAIRABLE"].includes(o.status);
+  const checklist = o.checklist ?? [];
   return (
     <>
-      <RHeading>{o.orderNumber}</RHeading>
-      <RText>{`${o.status} · ${o.priority}`}</RText>
-      <RText>{o.reportedIssue ?? ""}</RText>
-      <RText>{`Cliente: ${o.cliente?.nombre ?? o.customerId}`}</RText>
-      <RText>
-        {`Equipo: ${o.equipo?.imei ?? o.equipo?.serial_number ?? o.deviceId}`}
-      </RText>
-      {(o.checklist ?? []).map((item, i) => (
-        <View key={i}>
-          <RText>{`${item.label}: ${item.result}`}</RText>
-        </View>
-      ))}
+      <HeroCard
+        eyebrow="Orden de reparación"
+        title={o.orderNumber}
+        badge={statusLabel(o.status)}
+        tone={closed ? "error" : "brand"}
+      >
+        {o.reportedIssue ? (
+          <HeroLine icon="report-problem">{o.reportedIssue}</HeroLine>
+        ) : null}
+        <HeroLine icon="person">{`Cliente: ${o.cliente?.nombre ?? o.customerId}`}</HeroLine>
+        <HeroLine icon="smartphone">
+          {`Equipo: ${o.equipo?.imei ?? o.equipo?.serial_number ?? o.deviceId}`}
+        </HeroLine>
+        <HeroLine icon="flag">{`Prioridad: ${priorityLabel(o.priority)}`}</HeroLine>
+      </HeroCard>
+      {checklist.length > 0 ? (
+        <SectionCard title="Checklist de recepción" icon="fact-check">
+          {checklist.map((item, i) => (
+            <View
+              key={i}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+              }}
+            >
+              <View style={{ flex: 1 }}>
+                <RText>{item.label}</RText>
+                {item.notes ? <RText tone="secondary">{item.notes}</RText> : null}
+              </View>
+              <Badge label={miscLabel(item.result)} tone={miscTone(item.result)} />
+            </View>
+          ))}
+        </SectionCard>
+      ) : null}
     </>
   );
 }
@@ -66,34 +102,44 @@ export function StatusSection({
   assign: AssignForm;
 }) {
   const { id, can } = useRepairDetailCtx();
+  const next = (NEXT[o.status] ?? []).filter((s) => can(statusPermission(s)));
+  const canAssign = can("reparaciones:asignar") && !closed;
+  if (next.length === 0 && !canAssign && !resourcesError) return null;
+  const firstForward = next.find((s) => !DESTRUCTIVE.includes(s));
   return (
-    <>
-      {(NEXT[o.status] ?? []).map((status) =>
-        can(statusPermission(status)) ? (
-          <View key={status}>
-            <RButton
-              label={status}
-              action={() => changeRepairStatus(id, status)}
-              confirm={
-                status === "CANCELLED" || status === "DELIVERED"
-                  ? {
-                      title:
-                        status === "CANCELLED"
-                          ? "Cancelar orden"
-                          : "Entregar equipo",
-                      message: `¿Cambiar la orden ${o.orderNumber} a ${status}? Esta acción cierra la orden.`,
-                    }
-                  : undefined
-              }
-            />
-          </View>
-        ) : null,
-      )}
+    <SectionCard title="Cambiar estado" icon="sync-alt">
+      {next.map((status) => (
+        <View key={status}>
+          <RButton
+            label={statusAction(status)}
+            variant={
+              DESTRUCTIVE.includes(status)
+                ? "danger"
+                : status === firstForward
+                  ? "primary"
+                  : "outline"
+            }
+            action={() => changeRepairStatus(id, status)}
+            confirm={
+              status === "CANCELLED" || status === "DELIVERED"
+                ? {
+                    title:
+                      status === "CANCELLED"
+                        ? "Cancelar orden"
+                        : "Entregar equipo",
+                    message: `¿Cambiar la orden ${o.orderNumber} a ${statusLabel(status)}? Esta acción cierra la orden.`,
+                  }
+                : undefined
+            }
+          />
+        </View>
+      ))}
       {resourcesError && (
         <RButton label="Reintentar catálogos" action={onRetryResources} />
       )}
-      {can("reparaciones:asignar") && !closed && (
+      {canAssign && (
         <>
+          <RSubheading>Técnico asignado</RSubheading>
           <ChoiceField
             label="Técnico"
             value={assign.tech}
@@ -107,6 +153,6 @@ export function StatusSection({
           />
         </>
       )}
-    </>
+    </SectionCard>
   );
 }
