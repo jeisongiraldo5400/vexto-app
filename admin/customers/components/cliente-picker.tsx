@@ -1,8 +1,10 @@
 import { useClientesBusquedaQuery } from "@/admin/sales/hooks/use-clientes-busqueda-query";
-import { ActionButton, Card, Field, Line, QueryState } from "@/components/ui/kit";
+import { IconTile, ListCard } from "@/components/ui/design";
+import { ActionButton, Field, Line, QueryState } from "@/components/ui/kit";
 import type { Cliente } from "@/core/types";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useState } from "react";
+import { View } from "react-native";
 
 import { nombreCliente } from "../adapters";
 
@@ -20,11 +22,20 @@ export function ClientePicker({
 
   if (value)
     return (
-      <Card>
-        <Line bold>{`Cliente: ${nombreCliente(value)}`}</Line>
-        <Line tone="secondary">{`${value.tipoDocumento} ${value.numeroDocumento}`}</Line>
+      <View style={{ gap: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <IconTile
+            icon={value.tipoDocumento === "NIT" ? "business" : "person"}
+            tone="success"
+            size={42}
+          />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Line bold>{nombreCliente(value)}</Line>
+            <Line tone="secondary">{`${value.tipoDocumento} ${value.numeroDocumento}`}</Line>
+          </View>
+        </View>
         <ActionButton label="Cambiar cliente" onPress={() => onChange(null)} />
-      </Card>
+      </View>
     );
 
   const results = q.data?.clientes ?? [];
@@ -44,17 +55,17 @@ export function ClientePicker({
         />
       )}
       {results.slice(0, 8).map((cl) => (
-        <Card
+        <ListCard
           key={cl.id}
           label={nombreCliente(cl)}
+          icon={cl.tipoDocumento === "NIT" ? "business" : "person"}
+          title={nombreCliente(cl)}
+          subtitle={`${cl.tipoDocumento} ${cl.numeroDocumento}`}
           onPress={() => {
             onChange(cl);
             setSearch("");
           }}
-        >
-          <Line bold>{nombreCliente(cl)}</Line>
-          <Line tone="secondary">{`${cl.tipoDocumento} ${cl.numeroDocumento}`}</Line>
-        </Card>
+        />
       ))}
     </>
   );

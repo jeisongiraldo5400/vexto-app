@@ -1,180 +1,170 @@
-import { canAccess, canOpenPath } from "@/core/permissions";
-import { useAuth } from "@/admin/auth/hooks/use-auth";
-import { useAuthStore } from "@/admin/auth/store/auth-store";
-import { Colors, Radius, Spacing, TouchTarget } from "@/constants/theme";
-import { useColorScheme } from "@/hooks/use-color-scheme";
-import { type Href, useRouter } from "expo-router";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { useAuth } from '@/admin/auth/hooks/use-auth';
+import { useAuthStore } from '@/admin/auth/store/auth-store';
+import { MenuGroup, type MenuIcon, type MenuItem } from '@/components/ui/menu-group';
+import { Colors, Radius, Spacing } from '@/constants/theme';
+import { canAccess, canOpenPath } from '@/core/permissions';
+import { useColorScheme } from '@/hooks/use-color-scheme';
+import { type Href, useRouter } from 'expo-router';
+import { ScrollView, Text, View } from 'react-native';
 
-type OptionProps = { title: string; description: string; onPress: () => void };
+/** Colores de cada sección del menú (iconos). */
+const TONO = {
+  vender: '#2E7D5B',
+  dinero: '#C77700',
+  catalogo: '#2563EB',
+  cuenta: '#64748B',
+};
 
-/** Módulos de gestión del menú; se muestran solo si la guarda de rutas los deja abrir. */
-const GESTION: { title: string; description: string; href: string }[] = [
-  {
-    title: "Caja",
-    description: "Abre tu caja, registra movimientos y haz el cierre.",
-    href: "/(app)/caja",
-  },
-  {
-    title: "Clientes",
-    description: "Busca, crea y edita clientes.",
-    href: "/(app)/clientes",
-  },
-  {
-    title: "Separados",
-    description: "Aparta productos, registra abonos y entregas.",
-    href: "/(app)/separados",
-  },
-  {
-    title: "Ventas",
-    description: "Historial de ventas, factura y anulación.",
-    href: "/(app)/ventas",
-  },
-  {
-    title: "Créditos",
-    description: "Consulta saldos y registra abonos a crédito.",
-    href: "/(app)/creditos",
-  },
-  {
-    title: "Pagos",
-    description: "Pagos recibidos y abonos a ventas.",
-    href: "/(app)/pagos",
-  },
-  {
-    title: "Devoluciones",
-    description: "Devoluciones de clientes sobre una venta.",
-    href: "/(app)/devoluciones",
-  },
-];
+type Opcion = {
+  title: string;
+  description: string;
+  icon: MenuIcon;
+  href: string;
+  /** Si no se indica, se muestra cuando la guarda de rutas deja abrir `href`. */
+  visible?: boolean;
+};
 
-/** Fila del menú; a nivel de módulo para no recrear el componente en cada render. */
-function Option({ title, description, onPress }: OptionProps) {
-  const c = Colors[useColorScheme() ?? "light"];
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => ({
-        minHeight: TouchTarget,
-        padding: Spacing.lg,
-        borderRadius: Radius.lg,
-        borderWidth: 1,
-        borderColor: c.cardBorder,
-        backgroundColor: pressed ? c.tintMuted : c.card,
-      })}
-    >
-      <Text style={{ color: c.text, fontSize: 16, fontWeight: "700" }}>
-        {title}
-      </Text>
-      <Text style={{ color: c.textSecondary, fontSize: 13, marginTop: 4 }}>
-        {description}
-      </Text>
-    </Pressable>
-  );
+function iniciales(nombre: string): string {
+  const partes = nombre.trim().split(/\s+/).filter(Boolean);
+  return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || 'V';
 }
 
 export default function MasScreen() {
-  const scheme = useColorScheme();
-  const c = Colors[scheme ?? "light"];
+  const c = Colors[useColorScheme() ?? 'light'];
   const router = useRouter();
   const { user, signOut } = useAuth();
-  // Venta por chat guiada (sin IA): usa los mismos permisos y módulo que el POS.
-  const chatActivo = canAccess(user, "pos", "ventas:crear", "pos:crear");
+  // Venta por chat guiada: solo si la empresa tiene el módulo "Venta por chat".
+  const chatActivo = canOpenPath(user, '/(app)/chat-venta');
+
+  const items = (tono: string, opciones: Opcion[]): MenuItem[] =>
+    opciones
+      .filter((o) => o.visible ?? canOpenPath(user, o.href))
+      .map((o) => ({
+        key: o.href,
+        title: o.title,
+        description: o.description,
+        icon: o.icon,
+        color: tono,
+        onPress: () => router.push(o.href as Href),
+      }));
+
+  const vender = items(TONO.vender, [
+    {
+      title: 'Venta por chat',
+      description: 'Vende paso a paso con botones.',
+      icon: 'chat',
+      // Pantalla con flecha de atrás (como pestaña oculta no se podía volver a Más).
+      href: '/(app)/chat-venta',
+      visible: chatActivo,
+    },
+    { title: 'Ventas', description: 'Historial, factura y anulación.', icon: 'receipt-long', href: '/(app)/ventas' },
+    { title: 'Separados', description: 'Apartados, abonos y entregas.', icon: 'bookmark-border', href: '/(app)/separados' },
+    { title: 'Devoluciones', description: 'Devoluciones sobre una venta.', icon: 'assignment-return', href: '/(app)/devoluciones' },
+  ]);
+
+  const dinero = items(TONO.dinero, [
+    { title: 'Caja', description: 'Apertura, movimientos y cierre.', icon: 'point-of-sale', href: '/(app)/caja' },
+    { title: 'Créditos', description: 'Saldos y abonos a crédito.', icon: 'credit-score', href: '/(app)/creditos' },
+    { title: 'Pagos', description: 'Pagos recibidos y abonos.', icon: 'payments', href: '/(app)/pagos' },
+    {
+      title: 'Gastos',
+      description: 'Consulta y registra gastos.',
+      icon: 'money-off',
+      href: '/(app)/gastos',
+      visible: canAccess(user, 'finanzas', 'gastos:ver'),
+    },
+    {
+      title: 'Balance general',
+      description: 'Cuánta plata hay, utilidad, cartera e inventario.',
+      icon: 'insights',
+      href: '/(app)/balance',
+    },
+  ]);
+
+  const catalogo = items(TONO.catalogo, [
+    // Productos no va aquí: tiene su propia pestaña abajo.
+    {
+      title: 'Inventario',
+      description: 'Stock, entradas, salidas y ajustes.',
+      icon: 'warehouse',
+      href: '/(app)/inventario',
+      visible: canAccess(user, 'inventario', 'inventario:ver'),
+    },
+    { title: 'Clientes', description: 'Busca, crea y edita clientes.', icon: 'people-outline', href: '/(app)/clientes' },
+  ]);
+
+  const cuenta: MenuItem[] = [
+    {
+      key: 'perfil',
+      title: 'Mi perfil',
+      description: 'Tus datos y contraseña.',
+      icon: 'person-outline',
+      color: TONO.cuenta,
+      onPress: () => router.push('/(app)/perfil' as Href),
+    },
+    {
+      key: 'empresa',
+      title: 'Cambiar empresa',
+      description: 'Otra empresa asociada a tu usuario.',
+      icon: 'swap-horiz',
+      color: TONO.cuenta,
+      // select-empresa solo se muestra con needsCompanyPick; con la marca, las
+      // guardas de (app) e index llevan allí (navegar directo rebotaba a "/").
+      onPress: () => useAuthStore.setState({ needsCompanyPick: true }),
+    },
+    {
+      key: 'salir',
+      title: 'Cerrar sesión',
+      icon: 'logout',
+      color: c.error,
+      destructive: true,
+      onPress: () => void signOut(),
+    },
+  ];
+
+  const nombre = user?.fullName?.trim() || user?.email?.split('@')[0] || 'Usuario';
 
   return (
     <ScrollView
       style={{ backgroundColor: c.background }}
-      contentContainerStyle={{
-        padding: Spacing.lg,
-        paddingBottom: 110,
-        gap: Spacing.md,
-      }}
-    >
-      <View style={{ marginBottom: Spacing.sm }}>
-        <Text
-          style={{
-            color: c.text,
-            fontSize: 26,
-            fontWeight: "800",
-            letterSpacing: -0.7,
-          }}
-        >
-          Más opciones
-        </Text>
-        <Text style={{ color: c.textSecondary, marginTop: 5 }}>
-          Herramientas y configuración de tu sesión.
-        </Text>
-      </View>
-      {GESTION.filter((o) => canOpenPath(user, o.href)).map((o) => (
-        <Option
-          key={o.href}
-          title={o.title}
-          description={o.description}
-          onPress={() => router.push(o.href as Href)}
-        />
-      ))}
-      {canAccess(user, "inventario", "inventario:ver") && (
-        <Option
-          title="Inventario"
-          description="Stock por almacén, entradas, salidas, ajustes e historial."
-          onPress={() => router.push("/(app)/inventario" as Href)}
-        />
-      )}
-      {canAccess(user, "inventario", "productos:ver") && (
-        <Option
-          title="Productos"
-          description="Consulta catálogo, precios y disponibilidad."
-          onPress={() => router.push("/(app)/(tabs)/productos" as Href)}
-        />
-      )}
-      {chatActivo ? (
-        <Option
-          title="Venta por chat"
-          description="Vende paso a paso: producto, cantidad, precio y pago."
-          onPress={() => router.push("/(app)/(tabs)/chat-venta" as Href)}
-        />
-      ) : null}
-      {canAccess(user, "finanzas", "gastos:ver") && (
-        <Option
-          title="Gastos"
-          description="Consulta y registra gastos según tus permisos."
-          onPress={() => router.push("/(app)/gastos" as Href)}
-        />
-      )}
-      <Option
-        title="Mi perfil"
-        description="Tus datos y cambio de contraseña."
-        onPress={() => router.push("/(app)/perfil" as Href)}
-      />
-      <Option
-        title="Cambiar empresa"
-        description="Selecciona otra empresa asociada a tu usuario."
-        onPress={() =>
-          // select-empresa solo se muestra con needsCompanyPick; con la marca, las
-          // guardas de (app) e index llevan allí (navegar directo rebotaba a "/").
-          useAuthStore.setState({ needsCompanyPick: true })
-        }
-      />
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => void signOut()}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ padding: Spacing.lg, paddingBottom: 120, gap: Spacing.lg }}>
+      <View
         style={{
-          minHeight: TouchTarget,
-          justifyContent: "center",
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 14,
           padding: Spacing.lg,
-        }}
-      >
-        <Text
+          borderRadius: Radius.xl,
+          backgroundColor: c.tint,
+        }}>
+        <View
           style={{
-            color: c.error,
-            fontSize: 16,
-            fontWeight: "700",
-            textAlign: "center",
-          }}
-        >
-          Cerrar sesión
-        </Text>
-      </Pressable>
+            width: 52,
+            height: 52,
+            borderRadius: 26,
+            backgroundColor: 'rgba(255,255,255,0.22)',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}>
+          <Text style={{ color: c.onPrimary, fontSize: 19, fontWeight: '800' }}>{iniciales(nombre)}</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: c.onPrimary, fontSize: 18, fontWeight: '800' }} numberOfLines={1}>
+            {nombre}
+          </Text>
+          {user?.email ? (
+            <Text style={{ color: c.onPrimary, opacity: 0.85, fontSize: 13, marginTop: 2 }} numberOfLines={1}>
+              {user.email}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+
+      <MenuGroup title="Vender" items={vender} />
+      <MenuGroup title="Dinero" items={dinero} />
+      <MenuGroup title="Inventario y clientes" items={catalogo} />
+      <MenuGroup title="Cuenta" items={cuenta} />
     </ScrollView>
   );
 }

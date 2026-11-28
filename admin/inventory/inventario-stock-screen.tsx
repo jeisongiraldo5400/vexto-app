@@ -1,8 +1,7 @@
 import { BarcodeScannerModal } from "@/admin/sales/components/barcode-scanner-modal";
+import { EmptyState } from "@/components/ui/design";
 import {
-  ActionButton,
   Chips,
-  Field,
   Line,
   Pager,
   QueryState,
@@ -12,10 +11,15 @@ import {
 } from "@/components/ui/kit";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { type Href, useRouter } from "expo-router";
+import { formatNumber } from "@/core/format";
 import { useState } from "react";
+import { View } from "react-native";
 
 import { STOCK_PAGE_SIZE, type StockItem } from "./adapters";
 import { AlmacenSelector } from "./components/almacen-selector";
+import { ActionsFab, type FabAction } from "./components/actions-fab";
+import { SearchInput } from "./components/search-input";
+import { StatTiles } from "./components/stat-tiles";
 import { StockCard } from "./components/stock-card";
 import {
   MIN_BUSQUEDA,
@@ -24,6 +28,8 @@ import {
   useStockBajoQuery,
   useStockInventarioQuery,
 } from "./hooks";
+
+export const PLACEHOLDER_BUSQUEDA_STOCK = "Nombre, código o código de barras";
 
 type Vista = "todos" | "bajo";
 const VISTAS: { value: Vista; label: string }[] = [
@@ -83,72 +89,103 @@ export function InventarioStockScreen() {
         : "/(app)/inventario/historial") as Href,
     );
 
+  const agotadosAlmacen = bajosAlmacen.filter((s) => s.disponible <= 0).length;
+  const acciones: FabAction[] = [
+    ...(permisos.registrar
+      ? [
+          {
+            key: "mov",
+            icon: "swap-vert" as const,
+            title: "Registrar movimiento",
+            subtitle: "Entrada, salida, ajuste o traslado",
+            onPress: () => irMovimiento(),
+          },
+        ]
+      : []),
+    {
+      key: "hist",
+      icon: "history",
+      title: "Historial de movimientos",
+      subtitle: "Entradas, salidas, ventas y traslados",
+      onPress: () => irHistorial(),
+    },
+  ];
+
   return (
-    <Screen>
-      <Title subtitle="Existencias por almacén.">Inventario</Title>
-      <AlmacenSelector
-        almacenes={alm.almacenes}
-        value={alm.almacenId}
-        onChange={(id) => {
-          alm.elegir(id);
-          setPagina(1);
-        }}
-        isLoading={alm.query.isLoading}
-        error={alm.query.error}
-        onRetry={() => void alm.query.refetch()}
-      />
-      {permisos.registrar ? (
-        <ActionButton
-          variant="primary"
-          label="Registrar movimiento"
-          onPress={() => irMovimiento()}
+    <View style={{ flex: 1, backgroundColor: c.background }}>
+      <Screen>
+        <AlmacenSelector
+          almacenes={alm.almacenes}
+          value={alm.almacenId}
+          onChange={(id) => {
+            alm.elegir(id);
+            setPagina(1);
+          }}
+          isLoading={alm.query.isLoading}
+          error={alm.query.error}
+          onRetry={() => void alm.query.refetch()}
         />
-      ) : null}
-      <ActionButton label="Historial de movimientos" onPress={() => irHistorial()} />
-      <Field
-        label="Buscar producto (nombre o código)"
-        value={texto}
-        onChange={(v) => {
-          setTexto(v);
-          setPagina(1);
-        }}
-      />
-      {permisos.buscarProductos ? (
-        <ActionButton label="Escanear código de barras" onPress={() => setScanner(true)} />
-      ) : null}
-      <Chips options={VISTAS} value={vista} onChange={setVista} />
-      {vista === "bajo" && bajo.data ? (
-        <Line tone="secondary">
-          {`${bajosAlmacen.length} producto(s) en o por debajo del mínimo.`}
-        </Line>
-      ) : null}
-      <QueryState
-        isLoading={query.isLoading}
-        error={query.error}
-        onRetry={() => void query.refetch()}
-        empty={
-          !query.isLoading &&
-          !!alm.almacenId &&
-          items.length === 0 &&
-          (vista === "bajo"
-            ? "No hay productos con stock bajo."
-            : t.length >= MIN_BUSQUEDA
-              ? "No se encontraron productos."
-              : "No hay stock registrado en este almacén.")
-        }
-      />
-      {items.map((i) => (
-        <StockCard
-          key={`${i.productoId}:${i.almacenId}`}
-          item={i}
-          tint={c.tint}
-          onMover={permisos.registrar ? () => irMovimiento(i) : undefined}
-          onHistorial={() => irHistorial(i)}
+        {alm.almacenId ? (
+          <StatTiles
+            stats={[
+              { label: "Productos", value: stock.data ? formatNumber(total) : "—", icon: "inventory-2", tone: "brand" },
+              {
+                label: "Bajo mínimo",
+                value: bajo.data ? formatNumber(bajosAlmacen.length) : "—",
+                icon: "trending-down",
+                tone: "warning",
+              },
+              { label: "Agotados", value: bajo.data ? formatNumber(agotadosAlmacen) : "—", icon: "remove-shopping-cart", tone: "error" },
+            ]}
+          />
+        ) : null}
+        <SearchInput
+          placeholder={PLACEHOLDER_BUSQUEDA_STOCK}
+          value={texto}
+          onChange={(v) => {
+            setTexto(v);
+            setPagina(1);
+          }}
+          onScan={permisos.buscarProductos ? () => setScanner(true) : undefined}
         />
-      ))}
-      {vista === "todos" && !tolerante && total > STOCK_PAGE_SIZE ? (
-        <Pager page={pagina} pageSize={STOCK_PAGE_SIZE} total={total} onChange={setPagina} />
-      ) : null}
+        <Chips options={VISTAS} value={vista} onChange={setVista} />
+        {vista === "bajo" && bajo.data ? (
+          <Line tone="secondary">
+            {`${bajosAlmacen.length} producto(s) en o por debajo del mínimo.`}
+          </Line>
+        ) : null}
+        <QueryState
+          isLoading={query.isLoading}
+          error={query.error}
+          onRetry={() => void query.refetch()}
+        />
+        {!query.isLoading && !query.error && !!alm.almacenId && items.length === 0 ? (
+          <EmptyState
+            icon={vista === "bajo" ? "check-circle-outline" : t.length >= MIN_BUSQUEDA ? "search-off" : "inventory-2"}
+            title={
+              vista === "bajo"
+                ? "No hay productos con stock bajo."
+                : t.length >= MIN_BUSQUEDA
+                  ? "No se encontraron productos."
+                  : "No hay stock registrado en este almacén."
+            }
+          />
+        ) : null}
+        {items.map((i) => (
+          <StockCard
+            key={`${i.productoId}:${i.almacenId}`}
+            item={i}
+            onMover={permisos.registrar ? () => irMovimiento(i) : undefined}
+            onHistorial={() => irHistorial(i)}
+          />
+        ))}
+        {vista === "todos" && !tolerante && total > STOCK_PAGE_SIZE ? (
+          <Pager page={pagina} pageSize={STOCK_PAGE_SIZE} total={total} onChange={setPagina} />
+        ) : null}
+        {/* Espacio para que el botón flotante no tape la última tarjeta. */}
+        <View style={{ height: 48 }} />
+      </Screen>
+      <ActionsFab label="Acciones" actions={acciones} />
       <BarcodeScannerModal
         visible={scanner}
         tint={c.tint}
@@ -163,6 +200,6 @@ export function InventarioStockScreen() {
           setScanner(false);
         }}
       />
-    </Screen>
+    </View>
   );
 }

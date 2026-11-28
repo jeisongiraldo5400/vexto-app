@@ -3,6 +3,7 @@ import { MontoInput } from '@/components/ui/monto-input';
 import { formatCurrency } from '@/core/format';
 import type { MetodoPago } from '@/core/types';
 import { formatMontoInput, parseMonto } from '@/core/utils/money';
+import { MaterialIcons } from '@expo/vector-icons';
 import { useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -155,42 +156,62 @@ export function PagosMultiSelectSection({
     ]);
   }
 
+  const cuadra = restante <= 0.01;
+
   return (
-    <View>
-      <View style={styles.summaryRow}>
-        <Text style={{ color: c.textSecondary }}>
-          {totalLabel}: {formatCurrency(totalObjetivo)}
-        </Text>
-        <Text style={{ color: restante > 0.01 ? c.warning : c.success, fontWeight: '700' }}>
-          Restante: {formatCurrency(restante)}
-        </Text>
+    <View style={{ gap: 12 }}>
+      <View style={[styles.summary, { borderColor: c.border, backgroundColor: c.card }]}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[styles.summaryLabel, { color: c.textSecondary }]}>
+            {/* El espacio final hace que el lector de pantalla lea "Total: $X" junto con el valor. */}
+            {`${totalLabel}: `}
+          </Text>
+          <Text style={[styles.summaryValue, { color: c.text }]}>{formatCurrency(totalObjetivo)}</Text>
+        </View>
+        <View
+          style={[
+            styles.restantePill,
+            { backgroundColor: (cuadra ? c.success : c.warning) + '1F' },
+          ]}>
+          <MaterialIcons name={cuadra ? 'check-circle' : 'pending'} size={14} color={cuadra ? c.success : c.warning} />
+          <Text style={{ color: cuadra ? c.success : c.warning, fontWeight: '700', fontSize: 13 }}>
+            Restante: {formatCurrency(restante)}
+          </Text>
+        </View>
       </View>
 
-      <Text style={[styles.label, { color: c.text }]}>Métodos de pago</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}>
-        {metodos.map((m) => {
-          const selected = selectedIds.has(m.id);
-          return (
-            <Pressable
-              key={m.id}
-              onPress={() => toggleMetodo(m)}
-              style={[
-                styles.chip,
-                {
-                  borderColor: selected ? tint : c.border,
-                  backgroundColor: selected ? `${tint}22` : c.background,
-                },
-              ]}>
-              <Text style={{ color: c.text, fontSize: 12 }}>{m.nombre}</Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      <View style={{ gap: 8 }}>
+        <Text style={[styles.label, { color: c.text }]}>Métodos de pago</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+          {metodos.map((m) => {
+            const selected = selectedIds.has(m.id);
+            return (
+              <Pressable
+                key={m.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                onPress={() => toggleMetodo(m)}
+                style={[
+                  styles.chip,
+                  {
+                    borderColor: selected ? tint : c.border,
+                    backgroundColor: selected ? `${tint}1F` : c.card,
+                  },
+                ]}>
+                <MaterialIcons
+                  name={selected ? 'check-circle' : esMetodoEfectivo(m) ? 'payments' : 'account-balance-wallet'}
+                  size={16}
+                  color={selected ? tint : c.textSecondary}
+                />
+                <Text style={{ color: c.text, fontSize: 14, fontWeight: selected ? '700' : '500' }}>{m.nombre}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
 
       {lineas.length === 0 ? (
-        <Text style={{ color: c.textSecondary, marginBottom: 12 }}>
-          Selecciona al menos un método de pago.
-        </Text>
+        <Text style={{ color: c.textSecondary }}>Selecciona al menos un método de pago.</Text>
       ) : null}
 
       {lineas.map((linea) => {
@@ -201,38 +222,43 @@ export function PagosMultiSelectSection({
         const vuelto = esCash && recibido >= monto ? recibido - monto : null;
 
         return (
-          <View
-            key={linea.id}
-            style={[styles.linea, { borderColor: c.border, backgroundColor: c.card }]}>
-            <Text style={{ color: c.text, fontWeight: '700', marginBottom: 8 }}>
-              {metodo?.nombre ?? 'Método'}
-            </Text>
+          <View key={linea.id} style={[styles.linea, { borderColor: c.border, backgroundColor: c.card }]}>
+            <View style={styles.lineaHeader}>
+              <MaterialIcons name={esCash ? 'payments' : 'account-balance-wallet'} size={18} color={tint} />
+              <Text style={{ color: c.text, fontWeight: '700', fontSize: 15 }}>{metodo?.nombre ?? 'Método'}</Text>
+            </View>
 
-            <Text style={[styles.label, { color: c.textSecondary }]}>Monto</Text>
-            <MontoInput
-              value={linea.monto}
-              onChangeText={(v) => updateLinea(linea.id, { monto: v })}
-              style={[styles.input, { borderColor: c.border, color: c.text }]}
-              placeholder="0"
-              placeholderTextColor={c.textSecondary}
-            />
-
-            {esCash ? (
-              <>
-                <Text style={[styles.label, { color: c.textSecondary }]}>Recibido</Text>
+            <View style={esCash ? styles.inputsRow : undefined}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.label, styles.fieldLabel, { color: c.textSecondary }]}>Monto</Text>
                 <MontoInput
-                  value={linea.montoRecibido}
-                  onChangeText={(v) => updateLinea(linea.id, { montoRecibido: v })}
-                  style={[styles.input, { borderColor: c.border, color: c.text }]}
+                  value={linea.monto}
+                  onChangeText={(v) => updateLinea(linea.id, { monto: v })}
+                  style={[styles.input, { borderColor: c.border, color: c.text, backgroundColor: c.background }]}
                   placeholder="0"
                   placeholderTextColor={c.textSecondary}
                 />
-                {vuelto != null ? (
-                  <Text style={{ color: c.success, fontWeight: '600', marginTop: 4 }}>
-                    Vuelto: {formatCurrency(vuelto)}
-                  </Text>
-                ) : null}
-              </>
+              </View>
+
+              {esCash ? (
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.label, styles.fieldLabel, { color: c.textSecondary }]}>Recibido</Text>
+                  <MontoInput
+                    value={linea.montoRecibido}
+                    onChangeText={(v) => updateLinea(linea.id, { montoRecibido: v })}
+                    style={[styles.input, { borderColor: c.border, color: c.text, backgroundColor: c.background }]}
+                    placeholder="0"
+                    placeholderTextColor={c.textSecondary}
+                  />
+                </View>
+              ) : null}
+            </View>
+            {vuelto != null ? (
+              <View style={[styles.vuelto, { backgroundColor: c.success + '1A' }]}>
+                <Text style={{ color: c.success, fontWeight: '800', fontSize: 15 }}>
+                  Vuelto: {formatCurrency(vuelto)}
+                </Text>
+              </View>
             ) : null}
           </View>
         );
@@ -242,31 +268,52 @@ export function PagosMultiSelectSection({
 }
 
 const styles = StyleSheet.create({
-  summaryRow: {
+  summary: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  label: { fontSize: 13, fontWeight: '600', marginTop: 8, marginBottom: 4 },
-  chipScroll: { marginBottom: 12 },
-  chip: {
-    borderWidth: 1,
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 16,
+    padding: 14,
+  },
+  summaryLabel: { fontSize: 12, fontWeight: '600' },
+  summaryValue: { fontSize: 24, fontWeight: '800', letterSpacing: -0.5 },
+  restantePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    marginRight: 8,
+  },
+  label: { fontSize: 13, fontWeight: '700' },
+  fieldLabel: { fontWeight: '600', marginBottom: 4 },
+  chipRow: { gap: 8, paddingRight: 8 },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 40,
+    borderWidth: 1.5,
+    borderRadius: 999,
+    paddingHorizontal: 14,
   },
   linea: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 12,
+    borderRadius: 14,
+    padding: 14,
+    gap: 10,
   },
+  lineaHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  inputsRow: { flexDirection: 'row', gap: 10 },
   input: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    fontSize: 16,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 46,
+    fontSize: 17,
+    fontWeight: '600',
   },
+  vuelto: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
 });

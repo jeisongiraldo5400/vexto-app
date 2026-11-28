@@ -59,7 +59,15 @@ export function ClienteFormScreen() {
 
   return (
     <Screen>
-      <Title>{editId ? "Editar cliente" : "Nuevo cliente"}</Title>
+      <Title
+        subtitle={
+          editId
+            ? "Actualiza los datos de contacto del cliente."
+            : "Registra un cliente para ventas, créditos y separados."
+        }
+      >
+        {editId ? "Editar cliente" : "Nuevo cliente"}
+      </Title>
       <ClienteForm
         values={values}
         editing={!!editId}

@@ -91,8 +91,10 @@ describe('RepairDetailScreen', () => {
     routeApi();
     const view = render(withQuery(<RepairDetailScreen />));
     await waitFor(() => view.getByText('Cobros'));
-    expect(view.text()).toContain('Total: $150.000 · Pagado: $50.000 · Saldo: $100.000');
-    view.getByText('$50.000 · completado');
+    expect(view.text()).toContain('Total$150.000');
+    expect(view.text()).toContain('Pagado$50.000');
+    expect(view.text()).toContain('Saldo$100.000');
+    view.getByText('Completado');
 
     expect(view.isDisabled('Registrar pago')).toBe(true);
     view.press('Método: Seleccionar');
@@ -115,8 +117,8 @@ describe('RepairDetailScreen', () => {
   it('entregar pide confirmación antes de cambiar el estado', async () => {
     routeApi();
     const view = render(withQuery(<RepairDetailScreen />));
-    await waitFor(() => view.getByText('DELIVERED'));
-    view.press('DELIVERED');
+    await waitFor(() => view.getByText('Entregar equipo'));
+    view.press('Entregar equipo');
     expect(apiFetch).not.toHaveBeenCalledWith('reparaciones/r1/estado', expect.anything());
     const buttons = vi.mocked(Alert.alert).mock.calls[0][2]!;
     buttons[1].onPress!();
@@ -130,7 +132,7 @@ describe('RepairDetailScreen', () => {
     routeApi();
     const view = render(withQuery(<RepairDetailScreen />));
     await waitFor(() => view.getByText('OR-0001'));
-    expect(view.queryByText('DELIVERED')).toBeNull();
+    expect(view.queryByText('Entregar equipo')).toBeNull();
     expect(view.queryByText('Asignar')).toBeNull();
   });
 
@@ -139,7 +141,8 @@ describe('RepairDetailScreen', () => {
     routeApi();
     const view = render(withQuery(<RepairDetailScreen />));
     await waitFor(() => view.getByText('Cotizaciones'));
-    view.getByText('APPROVED · $150.000');
+    view.getByText('Aprobada');
+    view.getByText('$150.000');
     expect(view.queryByText('Guardar borrador')).toBeNull();
   });
 });

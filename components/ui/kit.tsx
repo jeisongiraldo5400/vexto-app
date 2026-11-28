@@ -12,7 +12,9 @@ import {
   type ThemeColors,
 } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
-import type { ReactNode, Ref } from "react";
+import { useTabBarSpace } from "@/hooks/use-tab-bar-space";
+import { MaterialIcons } from "@expo/vector-icons";
+import type { ComponentProps, ReactElement, ReactNode, Ref } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -21,6 +23,7 @@ import {
   Text,
   TextInput,
   View,
+  type RefreshControlProps,
   type ScrollViewInstance,
   type TextInputProps,
 } from "react-native";
@@ -32,19 +35,28 @@ export function useThemeColors(): ThemeColors {
 export function Screen({
   children,
   scrollRef,
+  refreshControl,
 }: {
   children: ReactNode;
   scrollRef?: Ref<ScrollViewInstance>;
+  /** `<RefreshControl>` para deslizar hacia abajo y recargar. */
+  refreshControl?: ReactElement<RefreshControlProps>;
 }) {
   const c = useThemeColors();
+  const tabBarSpace = useTabBarSpace();
   return (
     <ScrollView
       ref={scrollRef}
+      refreshControl={refreshControl}
       keyboardShouldPersistTaps="handled"
+      // Respeta el encabezado y las zonas seguras (iOS) y sube el contenido sobre el teclado.
+      contentInsetAdjustmentBehavior="automatic"
+      automaticallyAdjustKeyboardInsets
       style={{ backgroundColor: c.background }}
       contentContainerStyle={{
         padding: Spacing.lg,
-        paddingBottom: 110,
+        // Que lo último no quede bajo la barra de pestañas flotante.
+        paddingBottom: tabBarSpace + 8,
         gap: Spacing.md,
       }}
     >
@@ -62,19 +74,22 @@ export function Title({
 }) {
   const c = useThemeColors();
   return (
-    <View>
+    <View style={{ gap: 4, marginBottom: 2 }}>
       <Text
+        accessibilityRole="header"
         style={{
           color: c.text,
-          fontSize: 26,
+          fontSize: 24,
           fontWeight: "800",
-          letterSpacing: -0.7,
+          letterSpacing: -0.6,
         }}
       >
         {children}
       </Text>
       {subtitle ? (
-        <Text style={{ color: c.textSecondary, marginTop: 4 }}>{subtitle}</Text>
+        <Text style={{ color: c.textSecondary, fontSize: 14, lineHeight: 20 }}>
+          {subtitle}
+        </Text>
       ) : null}
     </View>
   );
@@ -84,7 +99,16 @@ export function Heading({ children }: { children: string }) {
   const c = useThemeColors();
   return (
     <Text
-      style={{ color: c.text, fontSize: 18, fontWeight: "700", marginTop: 8 }}
+      accessibilityRole="header"
+      style={{
+        color: c.textSecondary,
+        fontSize: 13,
+        fontWeight: "700",
+        letterSpacing: 0.6,
+        textTransform: "uppercase",
+        marginTop: 12,
+        marginLeft: 4,
+      }}
     >
       {children}
     </Text>
@@ -109,7 +133,9 @@ export function Line({
     warning: c.warning,
   }[tone];
   return (
-    <Text style={{ color, fontWeight: bold ? "700" : "400" }}>{children}</Text>
+    <Text style={{ color, fontWeight: bold ? "700" : "400", fontSize: 15, lineHeight: 21 }}>
+      {children}
+    </Text>
   );
 }
 
@@ -146,10 +172,28 @@ export function Card({
       style={({ pressed }) => [
         cardElevationShadow(),
         base,
-        { backgroundColor: pressed ? c.tintMuted : c.card },
+        { backgroundColor: pressed ? c.tintMuted : c.card, paddingRight: Spacing.lg + 18 },
       ]}
     >
       {children}
+      {/* Indica que la tarjeta abre un detalle. */}
+      <Text
+        style={{
+          position: "absolute",
+          right: Spacing.md,
+          top: 0,
+          bottom: 0,
+          textAlignVertical: "center",
+          lineHeight: undefined,
+          fontSize: 26,
+          color: c.textMuted,
+          alignSelf: "center",
+        }}
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+      >
+        ›
+      </Text>
     </Pressable>
   );
 }
@@ -167,18 +211,33 @@ export function ActionButton({
   busy = false,
   confirm,
   variant = "outline",
+  icon,
+  compact = false,
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
   busy?: boolean;
   confirm?: Confirm;
-  variant?: "outline" | "primary" | "danger";
+  /**
+   * primary: acción principal (sólido). outline: secundaria (fondo suave, sin borde).
+   * danger: destructiva (fondo rojo suave). ghost: solo texto (acciones menores).
+   */
+  variant?: "outline" | "primary" | "danger" | "ghost";
+  icon?: ComponentProps<typeof MaterialIcons>["name"];
+  /** Más bajo, para filas de acciones dentro de tarjetas. */
+  compact?: boolean;
 }) {
   const c = useThemeColors();
   const off = disabled || busy;
   const color =
     variant === "primary" ? c.onPrimary : variant === "danger" ? c.error : c.tint;
+  const fondo = {
+    primary: c.tint,
+    outline: c.tintMuted,
+    danger: c.error + "1A",
+    ghost: "transparent",
+  }[variant];
   return (
     <Pressable
       accessibilityRole="button"
@@ -196,22 +255,25 @@ export function ActionButton({
             ])
           : onPress()
       }
-      style={{
-        minHeight: TouchTarget,
+      style={({ pressed }) => ({
+        minHeight: compact ? 38 : 46,
+        flexDirection: "row",
+        gap: 6,
         justifyContent: "center",
         alignItems: "center",
-        paddingHorizontal: 14,
-        borderWidth: 1,
-        borderRadius: Radius.md,
-        borderColor: variant === "danger" ? c.error : c.tint,
-        backgroundColor: variant === "primary" ? c.tint : "transparent",
-        opacity: off ? 0.5 : 1,
-      }}
+        paddingHorizontal: compact ? 12 : 16,
+        borderRadius: compact ? Radius.pill : Radius.md,
+        backgroundColor: fondo,
+        opacity: off ? 0.45 : pressed ? 0.75 : 1,
+      })}
     >
       {busy ? (
         <ActivityIndicator color={color} />
       ) : (
-        <Text style={{ color, fontWeight: "700" }}>{label}</Text>
+        <>
+          {icon ? <MaterialIcons name={icon} size={compact ? 17 : 19} color={color} /> : null}
+          <Text style={{ color, fontWeight: "600", fontSize: compact ? 14 : 15 }}>{label}</Text>
+        </>
       )}
     </Pressable>
   );
@@ -238,24 +300,38 @@ export function Field({
   const props = {
     accessibilityLabel: label,
     placeholder: label,
-    placeholderTextColor: c.textSecondary,
+    placeholderTextColor: c.textMuted,
     value,
     onChangeText: onChange,
     style: {
-      minHeight: TouchTarget,
+      minHeight: 48,
       color: c.text,
+      fontSize: 16,
       borderWidth: 1,
       borderColor: c.inputBorder,
       backgroundColor: c.inputBackground,
       borderRadius: Radius.md,
       paddingHorizontal: 14,
-      paddingVertical: 10,
+      paddingVertical: 12,
+      ...(multiline ? { minHeight: 88, textAlignVertical: "top" as const } : {}),
     },
   };
-  return kind === "text" ? (
-    <TextInput {...props} {...rest} multiline={multiline} />
-  ) : (
-    <MontoInput {...props} integer={kind === "int"} />
+  return (
+    <View style={{ gap: 6 }}>
+      {/* Etiqueta visible: el texto de ejemplo desaparece al escribir. */}
+      <Text
+        style={{ color: c.textSecondary, fontSize: 13, fontWeight: "600" }}
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+      >
+        {label}
+      </Text>
+      {kind === "text" ? (
+        <TextInput {...props} {...rest} multiline={multiline} />
+      ) : (
+        <MontoInput {...props} integer={kind === "int"} />
+      )}
+    </View>
   );
 }
 
@@ -315,13 +391,27 @@ export function QueryState({
   const c = useThemeColors();
   if (error)
     return (
-      <View style={{ gap: Spacing.sm }}>
-        <Text style={{ color: c.error }}>{error.message}</Text>
+      <View
+        style={{
+          gap: Spacing.sm,
+          padding: Spacing.md,
+          borderRadius: Radius.md,
+          backgroundColor: c.error + "14",
+          borderWidth: 1,
+          borderColor: c.error + "40",
+        }}
+      >
+        <Text style={{ color: c.error, fontWeight: "600" }}>{error.message}</Text>
         <ActionButton label="Reintentar" onPress={onRetry} />
       </View>
     );
-  if (isLoading) return <ActivityIndicator style={{ marginVertical: 8 }} />;
-  if (empty) return <Text style={{ color: c.textSecondary }}>{empty}</Text>;
+  if (isLoading) return <ActivityIndicator color={c.tint} style={{ marginVertical: 12 }} />;
+  if (empty)
+    return (
+      <Text style={{ color: c.textSecondary, textAlign: "center", paddingVertical: Spacing.lg }}>
+        {empty}
+      </Text>
+    );
   return null;
 }
 
@@ -350,18 +440,36 @@ export function Pager({
         accessibilityRole="button"
         disabled={page <= 1}
         onPress={() => onChange(page - 1)}
-        style={{ padding: 10, opacity: page <= 1 ? 0.4 : 1 }}
+        style={{
+          minHeight: TouchTarget,
+          justifyContent: "center",
+          paddingHorizontal: 16,
+          borderRadius: Radius.pill,
+          borderWidth: 1,
+          borderColor: c.cardBorder,
+          backgroundColor: c.card,
+          opacity: page <= 1 ? 0.4 : 1,
+        }}
       >
-        <Text style={{ color: c.tint }}>Anterior</Text>
+        <Text style={{ color: c.tint, fontWeight: "600" }}>Anterior</Text>
       </Pressable>
-      <Text style={{ color: c.text }}>{`Página ${page} de ${pages}`}</Text>
+      <Text style={{ color: c.textSecondary, fontSize: 13 }}>{`Página ${page} de ${pages}`}</Text>
       <Pressable
         accessibilityRole="button"
         disabled={page >= pages}
         onPress={() => onChange(page + 1)}
-        style={{ padding: 10, opacity: page >= pages ? 0.4 : 1 }}
+        style={{
+          minHeight: TouchTarget,
+          justifyContent: "center",
+          paddingHorizontal: 16,
+          borderRadius: Radius.pill,
+          borderWidth: 1,
+          borderColor: c.cardBorder,
+          backgroundColor: c.card,
+          opacity: page >= pages ? 0.4 : 1,
+        }}
       >
-        <Text style={{ color: c.tint }}>Siguiente</Text>
+        <Text style={{ color: c.tint, fontWeight: "600" }}>Siguiente</Text>
       </Pressable>
     </View>
   );

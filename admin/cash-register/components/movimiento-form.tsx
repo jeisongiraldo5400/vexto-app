@@ -1,15 +1,8 @@
 import { ChoiceField } from "@/admin/repairs/choice-field";
-import {
-  ActionButton,
-  Chips,
-  Field,
-  Heading,
-  Line,
-  useThemeColors,
-} from "@/components/ui/kit";
+import { SectionCard } from "@/components/ui/design";
+import { ActionButton, Chips, Field, Line } from "@/components/ui/kit";
 import { formatCurrency } from "@/core/format";
 import { useActionRunner } from "@/core/query/use-action-runner";
-import { Switch, Text, View } from "react-native";
 
 import type { TipoMovimientoManual } from "../adapters";
 import {
@@ -19,6 +12,7 @@ import {
   useMovimientoCajaForm,
 } from "../hooks";
 import { opcionesCategoria } from "../movimiento";
+import { SwitchRow } from "./switch-row";
 
 const TIPOS: { value: TipoMovimientoManual; label: string }[] = [
   { value: "INGRESO", label: "Ingreso" },
@@ -38,7 +32,6 @@ export function MovimientoForm() {
   const metodos = useMetodosCaja();
   const categorias = useCajaCategoriasQuery(form.tipo);
   const { busy, run } = useActionRunner(CAJA_INVALIDATE);
-  const c = useThemeColors();
   const nombre = form.tipo === "INGRESO" ? "ingreso" : "retiro";
   const ev = form.evaluacion;
   const otrosMedios = metodos.options.filter((m) => !m.esEfectivo);
@@ -47,8 +40,7 @@ export function MovimientoForm() {
   );
 
   return (
-    <>
-      <Heading>Registrar ingreso o retiro</Heading>
+    <SectionCard title="Registrar ingreso o retiro" icon="add-circle-outline">
       <Chips options={TIPOS} value={form.tipo} onChange={form.setTipo} />
       <Line tone="secondary">{AYUDA[form.tipo]}</Line>
       <Field
@@ -73,20 +65,12 @@ export function MovimientoForm() {
         multiline
       />
       {otrosMedios.length > 0 ? (
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <Text style={{ color: c.text }}>No fue en efectivo</Text>
-          <Switch
-            accessibilityLabel="No fue en efectivo"
-            value={form.otroMedio}
-            onValueChange={form.setOtroMedio}
-          />
-        </View>
+        <SwitchRow
+          icon="credit-card"
+          label="No fue en efectivo"
+          value={form.otroMedio}
+          onChange={form.setOtroMedio}
+        />
       ) : null}
       {form.otroMedio ? (
         <>
@@ -115,6 +99,6 @@ export function MovimientoForm() {
         }}
         onPress={() => void run(form.submit)}
       />
-    </>
+    </SectionCard>
   );
 }

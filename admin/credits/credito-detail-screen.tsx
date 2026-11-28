@@ -1,10 +1,14 @@
 import { useAuthStore } from "@/admin/auth/store/auth-store";
 import { ChoiceField } from "@/admin/repairs/choice-field";
 import {
+  HeroCard,
+  HeroLine,
+  InfoRow,
+  SectionCard,
+} from "@/components/ui/design";
+import {
   ActionButton,
-  Card,
   Field,
-  Heading,
   Line,
   QueryState,
   Screen,
@@ -21,6 +25,9 @@ import {
   saldoTotal,
   type CreditoDetalle,
 } from "./adapters";
+import { CreditoAbonos } from "./components/credito-abonos";
+import { CreditoCuotas } from "./components/credito-cuotas";
+import { CreditoItems } from "./components/credito-items";
 import {
   CREDITOS_INVALIDATE,
   useAbonoCreditoForm,
@@ -47,63 +54,84 @@ export function CreditoDetailScreen() {
 
 function CreditoDetail({ credito: c }: { credito: CreditoDetalle }) {
   const user = useAuthStore((s) => s.user);
-  const verPagos = canAccess(user, "pagos", "pagos:ver", "pos:ver", "ventas:ver");
+  const verPagos = canAccess(
+    user,
+    "pagos",
+    "pagos:ver",
+    "pos:ver",
+    "ventas:ver",
+  );
   // POST /pagos: licencia de pagos y cualquiera de estos permisos (como el backend).
   const abonar =
-    canAccess(user, "pagos", "pagos:crear", "pos:crear", "ventas:crear", "ventas:editar") &&
-    puedeAbonar(c);
+    canAccess(
+      user,
+      "pagos",
+      "pagos:crear",
+      "pos:crear",
+      "ventas:crear",
+      "ventas:editar",
+    ) && puedeAbonar(c);
   const abonos = useAbonosCreditoQuery(c, verPagos);
+  const saldo = saldoTotal(c);
+  const pagado = Math.max(0, c.montoTotal - saldo);
+  const cancelado = c.estado === "cancelado";
 
   return (
     <Screen>
-      <Card>
-        <Line bold>{`${c.numeroFactura} · ${ESTADO_CREDITO_LABEL[c.estado] ?? c.estado}`}</Line>
-        <Line>{`Cliente: ${c.clienteNombre || "—"}`}</Line>
-        <Line bold>{`Total: ${formatCurrency(c.montoTotal)}`}</Line>
-        {c.cuotaInicial ? (
-          <Line>{`Cuota inicial: ${formatCurrency(c.cuotaInicial)}`}</Line>
-        ) : null}
-        <Line bold tone={saldoTotal(c) > 0 ? "warning" : "success"}>
-          {`Saldo pendiente: ${formatCurrency(saldoTotal(c))}`}
-        </Line>
+      <HeroCard
+        eyebrow={`Factura ${c.numeroFactura}`}
+        title={
+          cancelado
+            ? "Venta a crédito cancelada"
+            : saldo > 0
+              ? "Saldo pendiente"
+              : "Pagado por completo"
+        }
+        amount={formatCurrency(!cancelado && saldo > 0 ? saldo : c.montoTotal)}
+        badge={ESTADO_CREDITO_LABEL[c.estado] ?? c.estado}
+        tone={cancelado ? "error" : "brand"}
+      >
+        <HeroLine icon="person">{c.clienteNombre || "—"}</HeroLine>
         {c.fechaVencimiento ? (
-          <Line tone="secondary">{`Vence: ${formatDateLabel(c.fechaVencimiento)}`}</Line>
+          <HeroLine icon="event">{`Vence ${formatDateLabel(c.fechaVencimiento)}`}</HeroLine>
         ) : null}
-      </Card>
+      </HeroCard>
 
-      {(c.cuotas ?? []).length > 0 && <Heading>Cuotas</Heading>}
-      {(c.cuotas ?? []).map((cu) => (
-        <Line key={cu.id ?? cu.numero} tone={cu.estado === "vencida" ? "error" : "text"}>
-          {`${cu.numero === 0 ? "Inicial" : `#${cu.numero}`} · ${formatDateLabel(cu.fechaVencimiento)} · ${formatCurrency(cu.monto)} · saldo ${formatCurrency(cu.saldoPendiente)} · ${cu.estado}`}
-        </Line>
-      ))}
+      <SectionCard title="Resumen" icon="info-outline">
+        <InfoRow label="Total" value={formatCurrency(c.montoTotal)} bold />
+        {c.cuotaInicial ? (
+          <InfoRow
+            label="Cuota inicial"
+            value={formatCurrency(c.cuotaInicial)}
+          />
+        ) : null}
+        <InfoRow label="Pagado" value={formatCurrency(pagado)} tone="success" />
+        <InfoRow
+          label="Saldo pendiente"
+          value={formatCurrency(saldo)}
+          tone={saldo > 0 ? "warning" : "success"}
+          big
+        />
+        {c.numeroCuotas ? (
+          <InfoRow
+            label="Plan"
+            value={[`${c.numeroCuotas} cuotas`, c.frecuencia]
+              .filter(Boolean)
+              .join(" · ")}
+          />
+        ) : null}
+      </SectionCard>
 
-      {(c.items ?? []).length > 0 && <Heading>Productos</Heading>}
-      {(c.items ?? []).map((i, idx) => (
-        <Line key={`${i.productoId}-${idx}`}>
-          {`${i.productoNombre} × ${i.cantidad} · ${formatCurrency(Number(i.precioUnitario) * Number(i.cantidad))}`}
-        </Line>
-      ))}
+      <CreditoCuotas cuotas={c.cuotas ?? []} />
+      <CreditoItems items={c.items ?? []} />
 
       {verPagos && (
-        <>
-          <Heading>Abonos</Heading>
-          <QueryState
-            isLoading={abonos.isLoading}
-            error={abonos.error}
-            onRetry={() => void abonos.refetch()}
-            empty={
-              !abonos.isLoading &&
-              (abonos.data ?? []).length === 0 &&
-              "Sin abonos registrados."
-            }
-          />
-          {(abonos.data ?? []).map((p) => (
-            <Line key={p.id}>
-              {`${formatDateLabel(p.fechaPago ?? p.createdAt ?? "")} · ${formatCurrency(p.monto)} · ${p.metodoPagoNombre ?? ""} · ${p.estado}`}
-            </Line>
-          ))}
-        </>
+        <CreditoAbonos
+          abonos={abonos.data ?? []}
+          isLoading={abonos.isLoading}
+          error={abonos.error}
+          onRetry={() => void abonos.refetch()}
+        />
       )}
 
       {abonar && <AbonoCreditoSection credito={c} />}
@@ -116,8 +144,7 @@ function AbonoCreditoSection({ credito }: { credito: CreditoDetalle }) {
   const metodos = useMetodosAbono();
   const { busy, run } = useActionRunner(CREDITOS_INVALIDATE);
   return (
-    <>
-      <Heading>Registrar abono</Heading>
+    <SectionCard title="Registrar abono" icon="add-card">
       <ChoiceField
         label="Método de pago"
         value={form.method}
@@ -130,7 +157,11 @@ function AbonoCreditoSection({ credito }: { credito: CreditoDetalle }) {
         value={form.amount}
         onChange={form.setAmount}
       />
-      <Field label="Observaciones" value={form.notes} onChange={form.setNotes} />
+      <Field
+        label="Observaciones"
+        value={form.notes}
+        onChange={form.setNotes}
+      />
       {form.error ? <Line tone="error">{form.error}</Line> : null}
       <ActionButton
         label="Registrar abono"
@@ -149,6 +180,6 @@ function AbonoCreditoSection({ credito }: { credito: CreditoDetalle }) {
           })
         }
       />
-    </>
+    </SectionCard>
   );
 }

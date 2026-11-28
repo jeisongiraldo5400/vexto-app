@@ -150,9 +150,9 @@ describe('adapters del historial de ventas', () => {
     expect(puedeAnularVentas(makeUser(['pos:eliminar'], [], ADMIN))).toBe(true);
   });
 
-  it('regla de plazo: pagada solo el mismo día; pendiente sin límite; anulada no aplica', () => {
+  it('sin límite de fecha: pagada o pendiente se anulan siempre; anulada no aplica', () => {
     expect(getAnulacionVenta({ estado: 'pagada', fecha: hoy }).permitida).toBe(true);
-    expect(getAnulacionVenta({ estado: 'pagada', fecha: haceTresDias })).toMatchObject({ visible: true, permitida: false });
+    expect(getAnulacionVenta({ estado: 'pagada', fecha: haceTresDias })).toEqual({ visible: true, permitida: true });
     expect(getAnulacionVenta({ estado: 'pendiente', fecha: haceTresDias }).permitida).toBe(true);
     expect(getAnulacionVenta({ estado: 'cancelada', fecha: hoy }).visible).toBe(false);
   });
@@ -208,17 +208,19 @@ describe('adapters del historial de ventas', () => {
 describe('lista de ventas', () => {
   it('muestra filas (factura, estado, cliente, total, métodos) y navega al detalle', async () => {
     const view = render(withQuery(<VentasListScreen />));
-    await waitFor(() => view.getByText('FV-100 · Pagada'));
-    view.getByText(/Ana Pérez/);
-    view.getByText('Total $50.000 · Efectivo, Nequi');
+    await waitFor(() => view.getByText('FV-100'));
+    view.getByText('Pagada');
+    view.getByText('Ana Pérez');
+    view.getByText('$50.000');
+    view.getByText(/· Efectivo, Nequi$/);
     expect(apiFetch.mock.calls[0][0]).toMatch(/^ventas\?pagina=1&limite=20&fechaDesde=/);
-    view.press('FV-100 · Pagada');
+    view.press(view.getByProps({ accessibilityLabel: 'Venta FV-100' }));
     expect(router.push).toHaveBeenLastCalledWith('/(app)/ventas/v1');
   });
 
   it('filtro de estado vuelve a consultar', async () => {
     const view = render(withQuery(<VentasListScreen />));
-    await waitFor(() => view.getByText('FV-100 · Pagada'));
+    await waitFor(() => view.getByText('FV-100'));
     view.press('Anuladas');
     await waitFor(() =>
       expect(apiFetch.mock.calls.some(([p]) => String(p).includes('estado=cancelada'))).toBe(true),
@@ -232,7 +234,7 @@ describe('lista de ventas', () => {
     await waitFor(() => view.getByText('No se encontró la factura NO-1.'));
     view.changeText({ placeholder: 'Número de factura' }, 'FV-100');
     view.press('Buscar factura');
-    await waitFor(() => view.getByText('FV-100 · Pagada'));
+    await waitFor(() => view.getByText('FV-100'));
   });
 
   it('sin permiso no consulta', () => {
@@ -246,12 +248,15 @@ describe('lista de ventas', () => {
 describe('detalle de venta', () => {
   it('ítems, totales, pagos, cliente y vendedor', async () => {
     const view = render(withQuery(<VentaDetailScreen />));
-    await waitFor(() => view.getByText('FV-100 · Pagada'));
-    view.getByText('Cliente: Ana Pérez');
-    view.getByText('Vendedor: Carlos Vendedor');
-    view.getByText('Cargador × 2 · $25.000 c/u · $50.000');
-    view.getByText('Total: $50.000');
-    view.getByText(/Nequi · \$20\.000 · Completado/);
+    await waitFor(() => view.getByText('Factura FV-100'));
+    view.getByText('Pagada');
+    view.getByText('Ana Pérez');
+    view.getByText('Carlos Vendedor');
+    view.getByText('Cargador');
+    view.getByText('2 × $25.000');
+    view.getByText('Total');
+    view.getByText('$20.000');
+    view.getByText('Completado');
   });
 
   it('comparte la factura en PDF', async () => {
@@ -265,7 +270,7 @@ describe('detalle de venta', () => {
   it('un vendedor (no admin) no ve la anulación', async () => {
     signInAs(makeUser(['ventas:ver', 'ventas:eliminar'], ['ventas'], { rol: { id: 'r', codigo: 'vendedor', nombre: 'V' } }));
     const view = render(withQuery(<VentaDetailScreen />));
-    await waitFor(() => view.getByText('FV-100 · Pagada'));
+    await waitFor(() => view.getByText('Factura FV-100'));
     expect(view.queryByText('Anular venta')).toBeNull();
   });
 });
@@ -326,11 +331,11 @@ describe('anulación de venta', () => {
     expect(lastAlert()[1]).toMatch(/registra una devolución/);
   });
 
-  it('venta pagada de otro día: no ofrece anular y explica la devolución', async () => {
+  it('venta pagada de otro día: también ofrece anular', async () => {
     detalle = { ...detalleRaw, fecha: haceTresDias };
     const view = render(withQuery(<VentaDetailScreen />));
-    await waitFor(() => view.getByText(/registra una devolución/));
-    expect(view.queryAll((n) => n.props.placeholder === 'Motivo de la anulación')).toHaveLength(0);
+    await waitFor(() => expect(view.queryAll((n) => n.props.placeholder === 'Motivo de la anulación').length).toBeGreaterThan(0));
+    expect(view.queryAllByText(/registra una devolución/)).toHaveLength(0);
   });
 
   it('caja cerrada: aviso de abrir caja', async () => {
@@ -346,7 +351,7 @@ describe('anulación de venta', () => {
   it('sin módulo caja: solo motivo, sin reembolsos', async () => {
     signInAs(makeUser(['ventas:ver', 'ventas:eliminar'], ['ventas'], ADMIN));
     const view = render(withQuery(<VentaDetailScreen />));
-    await waitFor(() => view.getByText('FV-100 · Pagada'));
+    await waitFor(() => view.getByText('Factura FV-100'));
     expect(view.queryByText(/Total a reembolsar/)).toBeNull();
     view.changeText({ placeholder: 'Motivo de la anulación' }, 'Cliente desistió');
     view.press(anularBtn(view));

@@ -24,9 +24,9 @@ vi.mock('@/core/http/api', async () => ({ ...(await import('@/core/http/api-erro
 
 const OPTIONS: [string, string][] = [
   ['Caja', '/(app)/caja'],
-  ['Productos', '/(app)/(tabs)/productos'],
-  ['Venta por chat', '/(app)/(tabs)/chat-venta'],
+  ['Venta por chat', '/(app)/chat-venta'],
   ['Gastos', '/(app)/gastos'],
+  ['Balance general', '/(app)/balance'],
   ['Clientes', '/(app)/clientes'],
   ['Separados', '/(app)/separados'],
   ['Créditos', '/(app)/creditos'],
@@ -60,6 +60,8 @@ describe('MasScreen', () => {
     [['caja:ver'], ['pos', 'caja']],
     [['caja:abrir'], ['pos']],
     [['pos:crear'], ['pos', 'caja']],
+    [['reportes:ver'], ['reportes']],
+    [['reportes:ver'], []],
   ])('con permisos %j y módulos %j muestra solo opciones abribles', (permisos, modulos) => {
     signInAs(makeUser(permisos, modulos));
     const user = useAuthStore.getState().user;

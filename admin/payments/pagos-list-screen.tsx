@@ -1,24 +1,20 @@
 import { useAuthStore } from "@/admin/auth/store/auth-store";
+import { HeaderAction } from "@/components/ui/header-action";
+import { EmptyState } from "@/components/ui/design";
 import {
   ActionButton,
-  Card,
   Chips,
-  Line,
   Pager,
   QueryState,
   Screen,
   Title,
 } from "@/components/ui/kit";
-import { formatCurrency, formatDateLabel } from "@/core/format";
 import { canAccess } from "@/core/permissions";
 import { type Href, useRouter } from "expo-router";
 import { useState } from "react";
 
-import {
-  ESTADO_PAGO_FILTROS,
-  ESTADO_PAGO_LABEL,
-  PAGOS_PAGE_SIZE,
-} from "./adapters";
+import { ESTADO_PAGO_FILTROS, PAGOS_PAGE_SIZE } from "./adapters";
+import { PagoRow } from "./components/pago-row";
 import { usePagosQuery } from "./hooks";
 
 export function PagosListScreen() {
@@ -33,9 +29,9 @@ export function PagosListScreen() {
     <Screen>
       <Title subtitle="Pagos y abonos registrados a ventas.">Pagos</Title>
       {canAccess(user, "pagos", "pagos:crear") && (
-        <ActionButton
+        <HeaderAction
           label="Registrar pago"
-          variant="primary"
+          icon="add"
           onPress={() => router.push("/(app)/pagos/nuevo" as Href)}
         />
       )}
@@ -51,22 +47,12 @@ export function PagosListScreen() {
         isLoading={q.isLoading}
         error={q.error}
         onRetry={() => void q.refetch()}
-        empty={!q.isLoading && items.length === 0 && "No hay pagos."}
       />
+      {!q.isLoading && !q.error && items.length === 0 ? (
+        <EmptyState icon="payments" title="No hay pagos." />
+      ) : null}
       {items.map((p) => (
-        <Card key={p.id}>
-          <Line bold>{`${formatCurrency(p.monto)} · ${ESTADO_PAGO_LABEL[p.estado] ?? p.estado}`}</Line>
-          <Line>{`${p.numeroFactura} · ${p.clienteNombre ?? "Sin cliente"}`}</Line>
-          <Line tone="secondary">
-            {[
-              formatDateLabel(p.fechaPago ?? p.createdAt ?? ""),
-              p.metodoPagoNombre,
-              p.creditoId ? "Abono a crédito" : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </Line>
-        </Card>
+        <PagoRow key={p.id} pago={p} />
       ))}
       {(q.data?.total ?? 0) > PAGOS_PAGE_SIZE && (
         <Pager

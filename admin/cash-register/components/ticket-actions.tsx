@@ -1,5 +1,7 @@
 import { ActionButton } from "@/components/ui/kit";
+import { Spacing } from "@/constants/theme";
 import { useActionRunner } from "@/core/query/use-action-runner";
+import { View } from "react-native";
 
 import {
   compartirTicketCaja,
@@ -11,7 +13,7 @@ import {
 export function TicketActions(data: TicketCajaData) {
   const { busy, run } = useActionRunner([]);
   return (
-    <>
+    <View style={{ gap: Spacing.sm }}>
       <ActionButton
         label="Compartir comprobante"
         busy={busy}
@@ -22,7 +24,7 @@ export function TicketActions(data: TicketCajaData) {
         busy={busy}
         onPress={() => void run(() => imprimirTicketCaja(data))}
       />
-    </>
+    </View>
   );
 }
 

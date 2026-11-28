@@ -7,7 +7,11 @@ import {
   QueryState,
   Screen,
   Title,
+  useThemeColors,
 } from "@/components/ui/kit";
+import { EmptyState } from "@/components/ui/design";
+import { MaterialIcons } from "@expo/vector-icons";
+import { Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 
@@ -30,6 +34,7 @@ import {
 export function InventarioHistorialScreen() {
   const params = useLocalSearchParams<{ productoId?: string; nombre?: string }>();
   const usuarioId = useAuthStore((s) => s.user?.id ?? null);
+  const c = useThemeColors();
   const permisos = useInventarioPermisos();
   const alm = useAlmacenInventario();
   const [tipo, setTipo] = useState<"" | TipoMovimiento>("");
@@ -60,9 +65,6 @@ export function InventarioHistorialScreen() {
 
   return (
     <Screen>
-      <Title subtitle="Entradas, salidas, ajustes, ventas y traslados.">
-        Historial de movimientos
-      </Title>
       <AlmacenSelector
         almacenes={alm.almacenes}
         value={alm.almacenId}
@@ -104,16 +106,26 @@ export function InventarioHistorialScreen() {
         <ActionButton label="Filtrar por producto" onPress={() => setFiltrarProducto(true)} />
       ) : null}
       {alm.almacen ? (
-        <Line tone="secondary">
-          Los traslados aparecen en el almacén de origen.
-        </Line>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <MaterialIcons name="info-outline" size={15} color={c.textMuted} />
+          <Text style={{ color: c.textMuted, fontSize: 12 }}>
+            Los traslados aparecen en el almacén de origen.
+          </Text>
+        </View>
       ) : null}
-      <QueryState
-        isLoading={q.isLoading}
-        error={q.error}
-        onRetry={() => void q.refetch()}
-        empty={!q.isLoading && !!alm.almacenId && items.length === 0 && "No hay movimientos."}
-      />
+      <QueryState isLoading={q.isLoading} error={q.error} onRetry={() => void q.refetch()} />
+      {!q.isLoading && !q.error && !!alm.almacenId && items.length === 0 ? (
+        <EmptyState
+          icon="history"
+          title="No hay movimientos."
+          subtitle="Cambia el filtro o registra una entrada, salida o ajuste."
+        />
+      ) : null}
+      {!q.isLoading && total > 0 ? (
+        <Text style={{ color: c.textSecondary, fontSize: 13, fontWeight: "600" }}>
+          {`${total} movimiento${total === 1 ? "" : "s"}`}
+        </Text>
+      ) : null}
       {items.map((m) => (
         <MovimientoCard key={m.id} m={m} usuarioActualId={usuarioId} />
       ))}

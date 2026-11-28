@@ -150,17 +150,21 @@ describe('hooks de separados', () => {
 describe('pantallas de separados', () => {
   it('lista activos por defecto y abre el detalle', async () => {
     const view = render(withQuery(<SeparadosListScreen />));
-    await waitFor(() => view.getByText('SEP-0001 · Activo'));
-    view.getByText('Total $100.000 · Saldo $80.000');
-    view.press('SEP-0001 · Activo');
+    await waitFor(() => view.getByText('SEP-0001'));
+    view.getByText('Activo');
+    view.getByText('$100.000');
+    view.getByText(/^Saldo \$80\.000 · Retiro hasta /);
+    view.press('SEP-0001');
     expect(router.push).toHaveBeenLastCalledWith('/(app)/separados/s1');
   });
 
   it('detalle no muestra IVA y abona con confirmación', async () => {
     const view = render(withQuery(<SeparadoDetailScreen />));
-    await waitFor(() => view.getByText('Saldo: $80.000'));
+    await waitFor(() => view.getByText('Saldo pendiente'));
+    view.getByText('$80.000');
     expect(view.text()).not.toMatch(/IVA|impuesto|119\.000/i);
-    view.getByText('Cable × 2 · $100.000');
+    view.getByText('Cable');
+    view.getByText('2 × $50.000');
     view.changeText({ placeholder: 'Monto del abono' }, '30.000');
     view.press(view.queryAllByText('Registrar abono').at(-1)!);
     expect(Alert.alert).toHaveBeenLastCalledWith('Registrar abono', '¿Abonar $30.000 al separado?', expect.any(Array));
@@ -189,7 +193,7 @@ describe('pantallas de separados', () => {
   it('solo ver: sin abono, entrega ni cancelación', async () => {
     signInAs(makeUser(['separados:ver'], ['ventas']));
     const view = render(withQuery(<SeparadoDetailScreen />));
-    await waitFor(() => view.getByText('Saldo: $80.000'));
+    await waitFor(() => view.getByText('Saldo pendiente'));
     expect(view.queryByText('Registrar abono')).toBeNull();
     expect(view.queryAllByText('Cancelar separado')).toHaveLength(0);
   });
@@ -211,12 +215,15 @@ describe('pantallas de separados', () => {
     view.changeText({ placeholder: 'Buscar cliente (nombre o documento)' }, 'ana');
     await waitFor(() => view.getByText('Ana Pérez'), 2000);
     view.press('Ana Pérez');
-    view.getByText('Cliente: Ana Pérez');
+    view.getByText('Ana Pérez');
+    view.getByText('Cambiar cliente');
     await waitFor(() => view.getByText('Almacén: Principal'));
     view.changeText({ placeholder: 'Buscar producto (nombre o código)' }, 'cab');
     await waitFor(() => view.getByText('CAB · $50.000'), 2000);
     view.press('CAB · $50.000');
-    view.getByText('Total: $50.000');
+    view.getByText('$50.000 c/u');
+    view.getByText('Total');
+    expect(view.queryAllByText('$50.000').length).toBeGreaterThan(0);
     view.changeText({ placeholder: 'Anticipo' }, '10.000');
     view.press('Crear separado');
     expect(vi.mocked(Alert.alert).mock.calls.at(-1)![1]).toBe('Total $50.000 con anticipo de $10.000. ¿Continuar?');
@@ -241,7 +248,7 @@ describe('separados con módulo caja', () => {
 
   it('abono: exige método; en efectivo calcula el cambio y envía recibido con Idempotency intent', async () => {
     const view = render(withQuery(<SeparadoDetailScreen />));
-    await waitFor(() => view.getByText('Saldo: $80.000'));
+    await waitFor(() => view.getByText('Saldo pendiente'));
     view.changeText({ placeholder: 'Monto del abono' }, '30.000');
     expect(view.isDisabled(view.queryAllByText('Registrar abono').at(-1)!)).toBe(true);
     view.press('Método de pago: Seleccionar');
@@ -306,7 +313,7 @@ describe('separados con módulo caja', () => {
   it('CAJA_NO_ABIERTA al abonar muestra el aviso de caja', async () => {
     postIdempotent.mockRejectedValueOnce(new ApiError(409, 'Debes abrir tu caja', { code: 'CAJA_NO_ABIERTA' }));
     const view = render(withQuery(<SeparadoDetailScreen />));
-    await waitFor(() => view.getByText('Saldo: $80.000'));
+    await waitFor(() => view.getByText('Saldo pendiente'));
     view.changeText({ placeholder: 'Monto del abono' }, '30.000');
     view.press('Método de pago: Seleccionar');
     await waitFor(() => view.getByText('Nequi'));
@@ -320,7 +327,7 @@ describe('separados con módulo caja', () => {
 describe('separados sin módulo caja', () => {
   it('no pide método ni ofrece reembolso, ni consulta métodos', async () => {
     const view = render(withQuery(<SeparadoDetailScreen />));
-    await waitFor(() => view.getByText('Saldo: $80.000'));
+    await waitFor(() => view.getByText('Saldo pendiente'));
     expect(view.queryByText(/Método de pago/)).toBeNull();
     expect(view.queryByText(/Reembolso/)).toBeNull();
     expect(apiFetch).not.toHaveBeenCalledWith('/metodos-pago');

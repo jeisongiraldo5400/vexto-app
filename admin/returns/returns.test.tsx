@@ -93,16 +93,19 @@ describe('useDevolucionForm', () => {
 describe('pantallas de devoluciones', () => {
   it('lista y abre detalle; alta según permiso', async () => {
     const view = render(withQuery(<DevolucionesListScreen />));
-    await waitFor(() => view.getByText('DEV-2026-0001 · Registrada'));
-    view.press('DEV-2026-0001 · Registrada');
+    await waitFor(() => view.getByText('DEV-2026-0001'));
+    view.getByText('Registrada');
+    view.getByText('Cliente: Ana');
+    view.press('DEV-2026-0001');
     expect(router.push).toHaveBeenLastCalledWith('/(app)/devoluciones/d1');
-    view.press('Nueva devolución');
+    view.press(view.getByProps({ accessibilityLabel: 'Nueva devolución' }));
     expect(router.push).toHaveBeenLastCalledWith('/(app)/devoluciones/nueva');
   });
 
   it('anular pide confirmación', async () => {
     const view = render(withQuery(<DevolucionDetailScreen />));
-    await waitFor(() => view.getByText('Cable × 1 · $50.000'));
+    await waitFor(() => view.getByText('Cable'));
+    view.getByText('1 × $50.000');
     view.press('Anular devolución');
     expect(apiFetch).not.toHaveBeenCalledWith('devoluciones/d1/anular', expect.anything());
     lastAlertButtons()[1].onPress!();
@@ -112,7 +115,8 @@ describe('pantallas de devoluciones', () => {
   it('sin devoluciones:eliminar o anulada: sin botón anular', async () => {
     signInAs(makeUser(['devoluciones:ver'], ['ventas']));
     const view = render(withQuery(<DevolucionDetailScreen />));
-    await waitFor(() => view.getByText('Cable × 1 · $50.000'));
+    await waitFor(() => view.getByText('Cable'));
+    view.getByText('1 × $50.000');
     expect(view.queryByText('Anular devolución')).toBeNull();
   });
 

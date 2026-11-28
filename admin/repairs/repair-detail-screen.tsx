@@ -21,15 +21,12 @@ import { PaymentsSection } from "./components/payments-section";
 import { PhotosSection } from "./components/photos-section";
 import { PortalSection, TimelineSection } from "./components/portal-section";
 import { QaSection } from "./components/qa-section";
-import {
-  RButton,
-  RepairDetailProvider,
-  RText,
-} from "./components/repair-ui";
+import { RButton, RepairDetailProvider } from "./components/repair-ui";
 import { RepairSummary, StatusSection } from "./components/status-section";
 import { WarrantiesSection } from "./components/warranties-section";
 import { canAccess } from "@/core/permissions";
-import { Colors } from "@/constants/theme";
+import { EmptyState } from "@/components/ui/design";
+import { Colors, Spacing } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useLocalSearchParams } from "expo-router";
 import { ActivityIndicator, ScrollView, View } from "react-native";
@@ -57,14 +54,30 @@ export function RepairDetailScreen() {
   if (q.isError)
     return (
       <RepairDetailProvider value={ctx}>
-        <View style={{ padding: 16 }}>
-          <RText>{q.error.message}</RText>
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: c.background,
+            padding: Spacing.lg,
+            justifyContent: "center",
+            gap: Spacing.md,
+          }}
+        >
+          <EmptyState
+            icon="error-outline"
+            title="No pudimos cargar la orden"
+            subtitle={q.error.message}
+          />
           <RButton label="Reintentar" action={() => q.refetch()} />
         </View>
       </RepairDetailProvider>
     );
   if (q.isLoading || !q.data)
-    return <ActivityIndicator style={{ marginTop: 40 }} />;
+    return (
+      <View style={{ flex: 1, backgroundColor: c.background, paddingTop: 48 }}>
+        <ActivityIndicator color={c.tint} size="large" />
+      </View>
+    );
   const o = q.data;
   const closed = ["CANCELLED", "DELIVERED", "NOT_REPAIRABLE"].includes(
     o.status,
@@ -73,7 +86,11 @@ export function RepairDetailScreen() {
   return (
     <RepairDetailProvider value={ctx}>
       <ScrollView
-        contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 70 }}
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        style={{ backgroundColor: c.background }}
+        contentContainerStyle={{ padding: Spacing.lg, gap: Spacing.md, paddingBottom: 110 }}
       >
         <RepairSummary order={o} />
         <StatusSection

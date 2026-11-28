@@ -1,8 +1,8 @@
 import { QA_ITEMS, type QaForm } from "@/admin/repairs/hooks";
+import { Badge, SectionCard } from "@/components/ui/design";
 import { Switch, View } from "react-native";
 import {
   RButton,
-  RHeading,
   RText,
   useRepairDetailCtx,
   type SectionProps,
@@ -13,16 +13,29 @@ export function QaSection({
   order: o,
   form,
 }: Pick<SectionProps, "order"> & { form: QaForm }) {
-  const { can } = useRepairDetailCtx();
+  const { c, can } = useRepairDetailCtx();
+  const results = o.qa ?? [];
+  const editable = can("reparaciones:completar") && o.status === "QUALITY_CONTROL";
+  if (results.length === 0 && !editable) return null;
   return (
-    <>
-      <RHeading>QA</RHeading>
-      {(o.qa ?? []).map((q) => (
-        <View key={q.id}>
-          <RText>{q.passed ? "Aprobado" : "Rechazado"}</RText>
+    <SectionCard title="Control de calidad" icon="verified">
+      {results.map((q) => (
+        <View
+          key={q.id}
+          style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+        >
+          <Badge
+            label={q.passed ? "Aprobado" : "Rechazado"}
+            tone={q.passed ? "success" : "error"}
+          />
+          {q.notes ? (
+            <View style={{ flex: 1 }}>
+              <RText tone="secondary">{q.notes}</RText>
+            </View>
+          ) : null}
         </View>
       ))}
-      {can("reparaciones:completar") && o.status === "QUALITY_CONTROL" && (
+      {editable && (
         <>
           {QA_ITEMS.map((label) => (
             <View
@@ -31,18 +44,21 @@ export function QaSection({
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "space-between",
+                minHeight: 44,
               }}
             >
               <RText>{label}</RText>
               <Switch
+                accessibilityLabel={label}
                 value={form.checks[label] ?? false}
                 onValueChange={(v) => form.toggle(label, v)}
+                trackColor={{ true: c.tint, false: c.border }}
               />
             </View>
           ))}
-          <RButton label="Guardar QA" action={form.save} />
+          <RButton label="Guardar QA" variant="primary" action={form.save} />
         </>
       )}
-    </>
+    </SectionCard>
   );
 }

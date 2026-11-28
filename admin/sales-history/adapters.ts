@@ -312,7 +312,7 @@ export type AnulacionVenta = {
 
 /**
  * - Pendiente/parcial: se anula sin límite de fecha.
- * - Pagada: solo el mismo día de negocio; después se corrige con una devolución.
+ * - Pagada: en cualquier momento (sin límite de fecha).
  * - Anulada/separado: no aplica.
  */
 export function getAnulacionVenta(
@@ -321,14 +321,8 @@ export function getAnulacionVenta(
 ): AnulacionVenta {
   if (v.estado === "pendiente" || v.estado === "parcial")
     return { visible: true, permitida: true };
-  if (v.estado === "pagada")
-    return esMismoDiaNegocio(v.fecha, ahora)
-      ? { visible: true, permitida: true }
-      : {
-          visible: true,
-          permitida: false,
-          motivoBloqueo: MENSAJE_ANULACION_FUERA_DE_PLAZO,
-        };
+  // Sin límite de fecha: una venta pagada se puede anular en cualquier momento.
+  if (v.estado === "pagada") return { visible: true, permitida: true };
   return { visible: false, permitida: false };
 }
 

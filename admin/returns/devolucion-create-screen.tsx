@@ -1,10 +1,9 @@
 import { ReembolsoFields } from "@/admin/cash-register/components/cobro-fields";
 import { useMetodosCaja } from "@/admin/cash-register/hooks";
+import { Divider, InfoRow, SectionCard } from "@/components/ui/design";
 import {
   ActionButton,
-  Card,
   Field,
-  Heading,
   Line,
   Screen,
   Title,
@@ -12,7 +11,9 @@ import {
 import { formatCurrency } from "@/core/format";
 import { useActionRunner } from "@/core/query/use-action-runner";
 import { type Href, useRouter } from "expo-router";
+import { Fragment } from "react";
 
+import { CantidadDevolver } from "./components/cantidad-devolver";
 import { DEVOLUCIONES_INVALIDATE, useDevolucionForm } from "./hooks";
 
 /** Devolución de cliente: se busca la venta por factura y se indican cantidades. */
@@ -37,61 +38,58 @@ export function DevolucionCreateScreen() {
       <Title subtitle="El cliente devuelve productos de una venta.">
         Nueva devolución
       </Title>
-      <Field
-        label="Número de factura"
-        value={form.factura}
-        onChange={form.setFactura}
-        autoCapitalize="characters"
-      />
-      <ActionButton
-        label="Cargar venta"
-        busy={form.searching}
-        disabled={!form.factura.trim()}
-        onPress={() => void form.buscar()}
-      />
-      {form.lookupError ? <Line tone="error">{form.lookupError}</Line> : null}
+      <SectionCard title="Factura de la venta" icon="search">
+        <Field
+          label="Número de factura"
+          value={form.factura}
+          onChange={form.setFactura}
+          autoCapitalize="characters"
+        />
+        <ActionButton
+          label="Cargar venta"
+          busy={form.searching}
+          disabled={!form.factura.trim()}
+          onPress={() => void form.buscar()}
+        />
+        {form.lookupError ? <Line tone="error">{form.lookupError}</Line> : null}
+      </SectionCard>
       {v && (
         <>
-          <Card>
-            <Line bold>{v.numeroFactura}</Line>
-            <Line>{`Cliente: ${v.clienteNombre || "Sin cliente"}`}</Line>
-            <Line>{`Almacén: ${v.almacenNombre || "—"}`}</Line>
-          </Card>
-          <Heading>Cantidades a devolver</Heading>
-          {v.items.map((i) => (
-            <Card key={i.productoId}>
-              <Line bold>{i.productoNombre}</Line>
-              <Line tone="secondary">
-                {`Vendidas ${i.cantidad} · devueltas ${i.cantidadYaDevuelta} · pendientes ${i.cantidadPendienteDevolver}`}
-              </Line>
-              {i.cantidadPendienteDevolver > 0 ? (
-                <Field
-                  label={`Devolver de ${i.productoNombre}`}
-                  kind="int"
+          <SectionCard title="Venta" icon="receipt-long">
+            <InfoRow label="Factura" value={v.numeroFactura} />
+            <InfoRow label="Cliente" value={v.clienteNombre || "Sin cliente"} />
+            <InfoRow label="Almacén" value={v.almacenNombre || "—"} />
+          </SectionCard>
+          <SectionCard title="Cantidades a devolver" icon="assignment-return">
+            {v.items.map((i, idx) => (
+              <Fragment key={i.productoId}>
+                {idx > 0 ? <Divider /> : null}
+                <CantidadDevolver
+                  item={i}
                   value={form.cantidades[i.productoId] ?? ""}
                   onChange={(t) => form.setCantidad(i.productoId, t)}
                 />
-              ) : (
-                <Line tone="secondary">Ya se devolvió todo.</Line>
-              )}
-            </Card>
-          ))}
-          <Field
-            label="Motivo (opcional)"
-            value={form.motivo}
-            onChange={form.setMotivo}
-            multiline
-          />
-          {form.conCaja ? (
-            <ReembolsoFields
-              metodos={metodos.options}
-              metodoId={form.refundMethod}
-              onMetodo={form.setRefundMethod}
-              monto={form.refundAmount}
-              onMonto={form.setRefundAmount}
-              evaluado={{ error: null }}
+              </Fragment>
+            ))}
+          </SectionCard>
+          <SectionCard title="Detalles" icon="edit-note">
+            <Field
+              label="Motivo (opcional)"
+              value={form.motivo}
+              onChange={form.setMotivo}
+              multiline
             />
-          ) : null}
+            {form.conCaja ? (
+              <ReembolsoFields
+                metodos={metodos.options}
+                metodoId={form.refundMethod}
+                onMetodo={form.setRefundMethod}
+                monto={form.refundAmount}
+                onMonto={form.setRefundAmount}
+                evaluado={{ error: null }}
+              />
+            ) : null}
+          </SectionCard>
           {form.error ? <Line tone="error">{form.error}</Line> : null}
           <ActionButton
             label="Registrar devolución"

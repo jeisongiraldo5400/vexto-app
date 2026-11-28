@@ -1,24 +1,23 @@
 import { useAuthStore } from "@/admin/auth/store/auth-store";
+import { HeaderAction } from "@/components/ui/header-action";
+import { EmptyState } from "@/components/ui/design";
 import {
   ActionButton,
-  Card,
   Chips,
-  Line,
   Pager,
   QueryState,
   Screen,
   Title,
 } from "@/components/ui/kit";
-import { formatCurrency, formatDateLabel } from "@/core/format";
 import { canAccess } from "@/core/permissions";
 import { type Href, useRouter } from "expo-router";
 import { useState } from "react";
 
 import {
   DEVOLUCIONES_PAGE_SIZE,
-  ESTADO_DEVOLUCION_LABEL,
   TIPO_DEVOLUCION_FILTROS,
 } from "./adapters";
+import { DevolucionRow } from "./components/devolucion-row";
 import { useDevolucionesQuery } from "./hooks";
 
 export function DevolucionesListScreen() {
@@ -35,9 +34,9 @@ export function DevolucionesListScreen() {
         Devoluciones
       </Title>
       {canAccess(user, "ventas", "devoluciones:crear") && (
-        <ActionButton
+        <HeaderAction
           label="Nueva devolución"
-          variant="primary"
+          icon="add"
           onPress={() => router.push("/(app)/devoluciones/nueva" as Href)}
         />
       )}
@@ -53,26 +52,16 @@ export function DevolucionesListScreen() {
         isLoading={q.isLoading}
         error={q.error}
         onRetry={() => void q.refetch()}
-        empty={!q.isLoading && items.length === 0 && "No hay devoluciones."}
       />
+      {!q.isLoading && !q.error && items.length === 0 ? (
+        <EmptyState icon="assignment-return" title="No hay devoluciones." />
+      ) : null}
       {items.map((d) => (
-        <Card
+        <DevolucionRow
           key={d.id}
-          label={`Devolución ${d.numeroDevolucion ?? ""}`.trim()}
+          devolucion={d}
           onPress={() => router.push(`/(app)/devoluciones/${d.id}` as Href)}
-        >
-          <Line bold>
-            {`${d.numeroDevolucion ?? "Devolución"} · ${ESTADO_DEVOLUCION_LABEL[d.estado] ?? d.estado}`}
-          </Line>
-          <Line>
-            {d.tipo === "proveedor"
-              ? `Proveedor: ${d.proveedorNombre ?? "—"}`
-              : `Cliente: ${d.clienteNombre ?? "Sin cliente"}`}
-          </Line>
-          <Line tone="secondary">
-            {`${formatDateLabel(d.createdAt ?? "")} · ${formatCurrency(d.total)}`}
-          </Line>
-        </Card>
+        />
       ))}
       {(q.data?.total ?? 0) > DEVOLUCIONES_PAGE_SIZE && (
         <Pager

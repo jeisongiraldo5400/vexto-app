@@ -3,6 +3,7 @@ export const sesionAbierta = {
   id: 's1',
   usuarioId: 'u1',
   usuarioNombre: 'Ana Pérez',
+  esPrincipal: false,
   sucursalId: 'suc1',
   sucursalNombre: 'Centro',
   almacenId: 'a1',
@@ -121,4 +122,17 @@ export const categoriasIngreso = [
 export const categoriasRetiro = [
   { id: 'cr1', tipo: 'RETIRO', nombre: 'Pago de servicios', activo: true, orden: 1 },
   { id: 'cr2', tipo: 'RETIRO', nombre: 'Consignación', activo: true, orden: 2 },
+];
+
+/** Cajas abiertas de la empresa (`GET caja/sesiones/abiertas`): la principal primero e incluye la propia. */
+export const cajasAbiertas = [
+  { id: 'p1', usuarioId: 'adm', usuarioNombre: 'Carlos Admin', esPrincipal: true, sucursalNombre: 'Centro', almacenNombre: 'Bodega', abiertaAt: '2026-11-12T12:00:00.000Z' },
+  { id: 's1', usuarioId: 'u1', usuarioNombre: 'Ana Pérez', esPrincipal: false, sucursalNombre: 'Centro', almacenNombre: 'Principal', abiertaAt: '2026-11-12T13:00:00.000Z' },
+  { id: 's2', usuarioId: 'u2', usuarioNombre: 'Luis Gómez', esPrincipal: false, sucursalNombre: null, almacenNombre: null, abiertaAt: '2026-11-12T13:30:00.000Z' },
+];
+
+/** Movimientos de una entrega entre cajas (`referenciaTipo: TRASPASO`), ambos del usuario u1. */
+export const movimientosTraspaso = [
+  movimiento({ id: 't1', tipo: 'RETIRO', monto: 200000, motivo: 'Entrega a la caja de Carlos Admin', categoria: 'Entrega entre cajas', referenciaTipo: 'TRASPASO', referenciaId: 'p1' }),
+  movimiento({ id: 't2', tipo: 'INGRESO', monto: 50000, motivo: 'Recibido de la caja de Luis Gómez · Sencillo', categoria: 'Entrega entre cajas', referenciaTipo: 'TRASPASO', referenciaId: 's2' }),
 ];

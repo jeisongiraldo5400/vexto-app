@@ -1,9 +1,8 @@
 import { useAuthStore } from "@/admin/auth/store/auth-store";
+import { Divider, InfoRow, SectionCard } from "@/components/ui/design";
 import {
   ActionButton,
-  Card,
   Field,
-  Heading,
   Line,
   QueryState,
   Screen,
@@ -12,20 +11,29 @@ import {
 import { formatCurrency } from "@/core/format";
 import { useActionRunner } from "@/core/query/use-action-runner";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
+import { useState } from "react";
 
+import { formatFechaHora, type CajaResumen, type CajaSesion } from "./adapters";
 import {
-  formatFechaHora,
-  type CajaResumen,
-  type CajaSesion,
-} from "./adapters";
-import { etiquetaDiferencia, lineasEsperado, otrosMediosEsperados } from "./cierre";
+  etiquetaDiferencia,
+  lineasEsperado,
+  otrosMediosEsperados,
+} from "./cierre";
 import {
   CAJA_INVALIDATE,
+  puedeEntregarEfectivo,
   useCajaResumenQuery,
+  useCajasAbiertasQuery,
   useCerrarCajaForm,
+  useEntregaForm,
 } from "./hooks";
-
-const TONO = { cuadrada: "success", sobrante: "warning", faltante: "error" } as const;
+import { Aviso, AvisoTexto } from "./components/aviso";
+import { DiferenciaBox } from "./components/diferencia-box";
+import {
+  EntregaAntesDeCerrar,
+  type EntregaRealizada,
+} from "./components/entrega-antes-de-cerrar";
+import { destinosEntrega, nombreCaja } from "./entrega";
 
 /** Cierre con arqueo de la caja `id` (la propia o, con `caja:ver`, la de otro cajero). */
 export function CajaCerrarScreen() {
@@ -47,6 +55,11 @@ export function CajaCerrarScreen() {
     return (
       <Screen>
         <Title subtitle="No admite un nuevo arqueo.">Caja ya cerrada</Title>
+        <Aviso tone="info" icon="lock" title="Esta caja ya tiene su cierre">
+          <AvisoTexto>
+            Puedes consultar el arqueo y el comprobante en el detalle.
+          </AvisoTexto>
+        </Aviso>
         <ActionButton
           label="Ver el cierre"
           variant="primary"
@@ -65,21 +78,69 @@ function CerrarCaja({
   resumen: CajaResumen;
 }) {
   const router = useRouter();
-  const userId = useAuthStore((s) => s.user?.id);
-  const esperado = resumen.efectivo.esperado;
+  const user = useAuthStore((s) => s.user);
+  const userId = user?.id;
+  const esperadoActual = resumen.efectivo.esperado;
+
+  // Entrega opcional a otra caja (p. ej. la principal) antes del cierre.
+  const [entregar, setEntregarState] = useState(false);
+  const [realizada, setRealizada] = useState<EntregaRealizada | null>(null);
+  const abiertas = useCajasAbiertasQuery(entregar);
+  const destinos = destinosEntrega(abiertas.data ?? [], sesion.id);
+  const entregaForm = useEntregaForm(sesion.id, esperadoActual, destinos);
+  const pendiente = entregar && !realizada;
+  const ent = entregaForm.evaluacion;
+
+  // Tras la entrega el cajón queda con (esperado − entregado): eso es lo que se cuenta.
+  const esperado = realizada
+    ? realizada.esperado
+    : pendiente && ent.payload
+      ? esperadoActual - ent.monto
+      : esperadoActual;
   const form = useCerrarCajaForm(sesion.id, esperado);
   const { busy, run } = useActionRunner(CAJA_INVALIDATE);
   const ev = form.evaluacion;
   const forzado = sesion.usuarioId !== userId;
 
+  const setEntregar = (v: boolean) => {
+    setEntregarState(v);
+    form.resetContado();
+  };
+  const entrega = {
+    ...entregaForm,
+    setMonto: (v: string) => {
+      entregaForm.setMonto(v);
+      form.resetContado();
+    },
+  };
+
+  /** Primero la entrega (si se pidió) y solo si salió bien, el cierre. */
   const cerrar = async () => {
     let cerrada = false;
     const ok = await run(async () => {
+      if (pendiente) {
+        const res = await entregaForm.submit();
+        if (!res) return;
+        setRealizada({
+          monto: ent.monto,
+          destino: nombreCaja(entregaForm.destino),
+          esperado: res.resumen.efectivo.esperado,
+        });
+      }
       cerrada = (await form.submit()) !== null;
     });
     if (ok && cerrada)
       router.replace(`/(app)/caja/${sesion.id}?cerrada=1` as Href);
   };
+
+  const contadoTexto = formatCurrency(
+    Number.isFinite(ev.contado) ? ev.contado : 0,
+  );
+  const diferenciaTexto =
+    ev.diferencia != null ? etiquetaDiferencia(ev.diferencia) : "";
+  const mensajeCierre = pendiente
+    ? `Se entregarán ${formatCurrency(ent.monto)} a la caja de ${nombreCaja(entregaForm.destino)} y luego se cerrará tu caja: contado ${contadoTexto} · ${diferenciaTexto}. No se podrán registrar más cobros en esta caja. ¿Continuar?`
+    : `Contado ${contadoTexto} · ${diferenciaTexto}. No se podrán registrar más cobros en esta caja. ¿Continuar?`;
 
   return (
     <Screen>
@@ -87,84 +148,117 @@ function CerrarCaja({
         Cerrar caja
       </Title>
       {forzado ? (
-        <Line tone="warning" bold>
-          {`Cierre forzado: vas a cerrar la caja de ${sesion.usuarioNombre ?? "otro usuario"}.`}
-        </Line>
+        <Aviso
+          tone="warning"
+          icon="gpp-maybe"
+          title={`Cierre forzado: vas a cerrar la caja de ${sesion.usuarioNombre ?? "otro usuario"}.`}
+        />
       ) : null}
-      <Card>
-        <Line>{`Cajero: ${sesion.usuarioNombre ?? "—"}`}</Line>
-        <Line>{`Apertura: ${formatFechaHora(sesion.abiertaAt)}`}</Line>
-      </Card>
+      <SectionCard title="Turno" icon="person-outline">
+        <InfoRow label="Cajero" value={sesion.usuarioNombre ?? "—"} />
+        <InfoRow label="Apertura" value={formatFechaHora(sesion.abiertaAt)} />
+      </SectionCard>
 
-      <Heading>Efectivo que debe haber en el cajón</Heading>
-      <Card>
+      <SectionCard title="Efectivo que debe haber en el cajón" icon="payments">
         {lineasEsperado(resumen).map((l) => (
-          <Line key={l.label}>{`${l.signo} ${l.label}: ${formatCurrency(l.valor)}`}</Line>
+          <InfoRow
+            key={l.label}
+            label={l.label}
+            value={`${l.signo} ${formatCurrency(l.valor)}`}
+            tone={
+              l.valor > 0 && l.label !== "Base inicial"
+                ? l.signo === "+"
+                  ? "success"
+                  : "error"
+                : undefined
+            }
+          />
         ))}
-        <Line bold>{`= Efectivo esperado: ${formatCurrency(esperado)}`}</Line>
-      </Card>
+        <Divider />
+        <InfoRow
+          label="Efectivo esperado"
+          value={formatCurrency(esperadoActual)}
+          big
+        />
+      </SectionCard>
+
+      {puedeEntregarEfectivo(user) ? (
+        <EntregaAntesDeCerrar
+          activo={entregar}
+          onActivo={setEntregar}
+          realizada={realizada}
+          form={entrega}
+          destinos={destinos}
+          esperado={esperadoActual}
+          isLoading={abiertas.isLoading}
+          error={abiertas.error}
+          onRetry={() => void abiertas.refetch()}
+        />
+      ) : null}
 
       {otrosMediosEsperados(resumen).length > 0 ? (
-        <>
-          <Heading>Otros medios (compáralos con el datáfono o el banco)</Heading>
-          <Card>
-            {otrosMediosEsperados(resumen).map((m) => (
-              <Line key={m.nombre}>
-                {`${m.nombre} (${m.cantidad} ${m.cantidad === 1 ? "cobro" : "cobros"}): ${formatCurrency(m.neto)}`}
-              </Line>
-            ))}
-          </Card>
-        </>
+        <SectionCard title="Otros medios" icon="credit-card">
+          <Line tone="secondary">Compáralos con el datáfono o el banco.</Line>
+          {otrosMediosEsperados(resumen).map((m) => (
+            <InfoRow
+              key={m.nombre}
+              label={`${m.nombre} (${m.cantidad} ${m.cantidad === 1 ? "cobro" : "cobros"})`}
+              value={formatCurrency(m.neto)}
+            />
+          ))}
+        </SectionCard>
       ) : null}
 
-      <Heading>Efectivo contado</Heading>
-      <Field
-        label="Efectivo contado"
-        kind="money"
-        value={form.contado}
-        onChange={form.setContado}
-      />
-      <Line tone="secondary">
-        Total del dinero del cajón. Viene con lo calculado por el sistema: cámbialo si al contar te sobra o te falta.
-      </Line>
-
-      {ev.diferencia != null && ev.tipo ? (
-        <Card>
-          <Line>{`Esperado: ${formatCurrency(esperado)}`}</Line>
-          <Line>{`Contado: ${formatCurrency(ev.contado)}`}</Line>
-          <Line bold tone={TONO[ev.tipo]}>
-            {`Diferencia: ${etiquetaDiferencia(ev.diferencia)}`}
-          </Line>
-          {resumen.baseInicial > 0 && ev.contado > resumen.baseInicial ? (
-            <Line tone="secondary">
-              {`Si dejas la base de ${formatCurrency(resumen.baseInicial)} en el cajón, entregas ${formatCurrency(ev.contado - resumen.baseInicial)}.`}
-            </Line>
-          ) : null}
-        </Card>
-      ) : null}
-
-      <Field
-        label="Observaciones del cierre"
-        value={form.observaciones}
-        onChange={form.setObservaciones}
-        multiline
-      />
-      {ev.requiereObservaciones ? (
+      <SectionCard title="Efectivo contado" icon="calculate">
+        <Field
+          label="Efectivo contado"
+          kind="money"
+          value={form.contado}
+          onChange={form.setContado}
+        />
         <Line tone="secondary">
-          Hay diferencia: las observaciones son obligatorias.
+          Total del dinero del cajón. Viene con lo calculado por el sistema:
+          cámbialo si al contar te sobra o te falta.
         </Line>
-      ) : null}
-      {ev.error ? <Line tone="error">{ev.error}</Line> : null}
-      {form.serverError ? <Line tone="error">{form.serverError}</Line> : null}
+        {ev.diferencia != null && ev.tipo ? (
+          <>
+            <Divider />
+            <InfoRow label="Esperado" value={formatCurrency(esperado)} />
+            <InfoRow label="Contado" value={formatCurrency(ev.contado)} />
+            <DiferenciaBox diferencia={ev.diferencia} />
+            {resumen.baseInicial > 0 && ev.contado > resumen.baseInicial ? (
+              <Line tone="secondary">
+                {`Si dejas la base de ${formatCurrency(resumen.baseInicial)} en el cajón, entregas ${formatCurrency(ev.contado - resumen.baseInicial)}.`}
+              </Line>
+            ) : null}
+          </>
+        ) : null}
+      </SectionCard>
+
+      <SectionCard title="Notas del cierre" icon="edit-note">
+        <Field
+          label="Observaciones del cierre"
+          value={form.observaciones}
+          onChange={form.setObservaciones}
+          multiline
+        />
+        {ev.requiereObservaciones ? (
+          <Line tone="secondary">
+            Hay diferencia: las observaciones son obligatorias.
+          </Line>
+        ) : null}
+        {ev.error ? <Line tone="error">{ev.error}</Line> : null}
+        {form.serverError ? <Line tone="error">{form.serverError}</Line> : null}
+      </SectionCard>
       <ActionButton
-        label="Cerrar caja"
+        label={pendiente ? "Entregar y cerrar caja" : "Cerrar caja"}
         variant="primary"
         busy={busy}
-        disabled={!ev.payload}
+        disabled={!ev.payload || (pendiente && !ent.payload)}
         confirm={{
-          title: "Cerrar caja",
-          message: `Contado ${formatCurrency(Number.isFinite(ev.contado) ? ev.contado : 0)} · ${ev.diferencia != null ? etiquetaDiferencia(ev.diferencia) : ""}. No se podrán registrar más cobros en esta caja. ¿Continuar?`,
-          confirmText: "Cerrar caja",
+          title: pendiente ? "Entregar y cerrar caja" : "Cerrar caja",
+          message: mensajeCierre,
+          confirmText: pendiente ? "Entregar y cerrar" : "Cerrar caja",
         }}
         onPress={() => void cerrar()}
       />

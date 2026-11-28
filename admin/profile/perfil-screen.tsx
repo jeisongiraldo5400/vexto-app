@@ -1,13 +1,6 @@
 import { useAuth } from "@/admin/auth/hooks/use-auth";
-import {
-  ActionButton,
-  Card,
-  Field,
-  Heading,
-  Line,
-  Screen,
-  Title,
-} from "@/components/ui/kit";
+import { Divider, InfoRow, SectionCard } from "@/components/ui/design";
+import { ActionButton, Field, Line, Screen, Title } from "@/components/ui/kit";
 import { canAccess } from "@/core/permissions";
 import { useActionRunner } from "@/core/query/use-action-runner";
 import { useState } from "react";
@@ -20,6 +13,7 @@ import {
   validatePerfil,
   type PasswordForm,
 } from "./adapters";
+import { PerfilHeader } from "./components/perfil-header";
 
 const EMPTY_PASSWORD: PasswordForm = {
   passwordActual: "",
@@ -79,63 +73,81 @@ export function PerfilScreen() {
 
   return (
     <Screen>
-      <Title>Mi perfil</Title>
-      <Card>
-        <Line bold>{user.fullName || "Sin nombre"}</Line>
-        <Line tone="secondary">{user.email}</Line>
-        {user.rol?.nombre ? <Line tone="secondary">{`Rol: ${user.rol.nombre}`}</Line> : null}
-      </Card>
+      <Title subtitle="Tu cuenta y la seguridad de tu acceso.">Mi perfil</Title>
+      <PerfilHeader
+        nombre={user.fullName}
+        email={user.email}
+        rol={user.rol?.nombre}
+      />
 
-      {editable && (
-        <>
-          <Heading>Datos personales</Heading>
-          <Field label="Nombre completo" value={fullName} onChange={setFullName} />
-          <Field
-            label="Teléfono (opcional)"
-            value={phone}
-            onChange={setPhone}
-            keyboardType="phone-pad"
-          />
-          {perfilError ? <Line tone="error">{perfilError}</Line> : null}
-          <ActionButton
-            label="Guardar datos"
-            busy={busy}
-            onPress={() => void savePerfil()}
-          />
-        </>
-      )}
+      <SectionCard title="Datos personales" icon="person-outline">
+        <InfoRow label="Nombre" value={user.fullName || "Sin nombre"} />
+        <InfoRow label="Correo" value={user.email} />
+        {user.rol?.nombre ? (
+          <InfoRow label="Rol" value={user.rol.nombre} />
+        ) : null}
+        {editable && (
+          <>
+            <Divider />
+            <Field
+              label="Nombre completo"
+              value={fullName}
+              onChange={setFullName}
+            />
+            <Field
+              label="Teléfono (opcional)"
+              value={phone}
+              onChange={setPhone}
+              keyboardType="phone-pad"
+            />
+            {perfilError ? <Line tone="error">{perfilError}</Line> : null}
+            <ActionButton
+              label="Guardar datos"
+              busy={busy}
+              onPress={() => void savePerfil()}
+            />
+          </>
+        )}
+      </SectionCard>
 
-      <Heading>Cambiar contraseña</Heading>
-      <Field
-        label="Contraseña actual"
-        value={pwd.passwordActual}
-        onChange={(passwordActual) => setPwd((p) => ({ ...p, passwordActual }))}
-        secureTextEntry
-        autoCapitalize="none"
-      />
-      <Field
-        label="Nueva contraseña"
-        value={pwd.nuevaPassword}
-        onChange={(nuevaPassword) => setPwd((p) => ({ ...p, nuevaPassword }))}
-        secureTextEntry
-        autoCapitalize="none"
-      />
-      <Field
-        label="Confirmar contraseña"
-        value={pwd.confirmarPassword}
-        onChange={(confirmarPassword) =>
-          setPwd((p) => ({ ...p, confirmarPassword }))
-        }
-        secureTextEntry
-        autoCapitalize="none"
-      />
-      {pwdError ? <Line tone="error">{pwdError}</Line> : null}
-      <ActionButton
-        label="Cambiar contraseña"
-        variant="primary"
-        busy={busy}
-        onPress={savePassword}
-      />
+      <SectionCard title="Seguridad" icon="lock-outline">
+        <Line tone="secondary">
+          Cambiar contraseña: al guardarla se cierran todas tus sesiones
+          abiertas.
+        </Line>
+        <Field
+          label="Contraseña actual"
+          value={pwd.passwordActual}
+          onChange={(passwordActual) =>
+            setPwd((p) => ({ ...p, passwordActual }))
+          }
+          secureTextEntry
+          autoCapitalize="none"
+        />
+        <Field
+          label="Nueva contraseña"
+          value={pwd.nuevaPassword}
+          onChange={(nuevaPassword) => setPwd((p) => ({ ...p, nuevaPassword }))}
+          secureTextEntry
+          autoCapitalize="none"
+        />
+        <Field
+          label="Confirmar contraseña"
+          value={pwd.confirmarPassword}
+          onChange={(confirmarPassword) =>
+            setPwd((p) => ({ ...p, confirmarPassword }))
+          }
+          secureTextEntry
+          autoCapitalize="none"
+        />
+        {pwdError ? <Line tone="error">{pwdError}</Line> : null}
+        <ActionButton
+          label="Cambiar contraseña"
+          variant="primary"
+          busy={busy}
+          onPress={savePassword}
+        />
+      </SectionCard>
     </Screen>
   );
 }

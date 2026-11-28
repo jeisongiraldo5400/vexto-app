@@ -1,6 +1,7 @@
 import { useSessionQueryEnabled } from "@/admin/auth/hooks/use-session-query-enabled";
 import { useAuthStore } from "@/admin/auth/store/auth-store";
 import { useMetodosAbono } from "@/admin/credits/hooks";
+import { esAdministrador } from "@/admin/sales-history/adapters";
 import {
   CAJA_QUERY_KEY,
   cajaHabilitada,
@@ -18,17 +19,26 @@ import {
   ajustarCierreCaja,
   cerrarCaja,
   crearMovimientoCaja,
+  entregarCaja,
   fetchCajaActual,
+  fetchCajasAbiertas,
   fetchCajaAlertas,
   fetchCajaCategorias,
   fetchCajaResumen,
   fetchCajaSesiones,
+  type CajaAbierta,
   type CajaSesionConResumen,
   type CajaSesionesFiltros,
   type TipoMovimientoManual,
 } from "./adapters";
 import { evaluarAjuste, evaluarCierre } from "./cierre";
 import { metodosDeCaja } from "./cobro";
+import {
+  destinoPredeterminado,
+  evaluarEntrega,
+  mensajeErrorApertura,
+  mensajeErrorEntrega,
+} from "./entrega";
 import { evaluarMovimiento } from "./movimiento";
 
 export { MIN_MOTIVO_MOVIMIENTO } from "./movimiento";
@@ -119,6 +129,8 @@ export function useAbrirCajaForm() {
   const [base, setBase] = useState("");
   const [almacenId, setAlmacenId] = useState("");
   const [observaciones, setObservaciones] = useState("");
+  const [esPrincipal, setEsPrincipalState] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
   const baseNum = parseMonto(base);
   const error =
     base.trim() === ""
@@ -128,15 +140,31 @@ export function useAbrirCajaForm() {
         : observaciones.trim().length > 500
           ? "Las observaciones admiten máximo 500 caracteres."
           : null;
-  const submit = () => {
+  /** Devuelve la caja abierta, o `null` si se rechazó la caja principal. */
+  const submit = async (): Promise<CajaSesionConResumen | null> => {
     if (error) throw new Error(error);
-    return abrirCaja({
-      baseInicial: baseNum,
-      ...(almacenId ? { almacenId } : {}),
-      ...(observaciones.trim() ? { observaciones: observaciones.trim() } : {}),
-    });
+    setServerError(null);
+    try {
+      return await abrirCaja({
+        baseInicial: baseNum,
+        ...(almacenId ? { almacenId } : {}),
+        ...(observaciones.trim() ? { observaciones: observaciones.trim() } : {}),
+        ...(esPrincipal ? { esPrincipal: true } : {}),
+      });
+    } catch (e) {
+      const mensaje = mensajeErrorApertura(e);
+      if (!mensaje) throw e;
+      setServerError(mensaje);
+      return null;
+    }
   };
   return {
+    esPrincipal,
+    setEsPrincipal: (v: boolean) => {
+      setEsPrincipalState(v);
+      setServerError(null);
+    },
+    serverError,
     base,
     setBase,
     baseNum,
@@ -159,6 +187,93 @@ export function useCajaCategoriasQuery(tipo: TipoMovimientoManual) {
     enabled,
   });
 }
+
+/** Administrador de la empresa: puede abrir la caja principal (`CAJA_PRINCIPAL_SOLO_ADMIN`). */
+export function puedeAbrirCajaPrincipal(user: AuthUser | null) {
+  return esAdministrador(user);
+}
+
+/** Entregar efectivo a otra caja: `caja:movimientos` o `caja:cerrar` (guard del backend). */
+export function puedeEntregarEfectivo(user: AuthUser | null) {
+  return canAccess(user, "caja", "caja:movimientos", "caja:cerrar");
+}
+
+/** Cajas abiertas de la empresa (destinos de una entrega), la principal primero. */
+export function useCajasAbiertasQuery(enabled = true) {
+  const empresaId = useAuthStore((s) => s.empresaId);
+  const sessionEnabled = useSessionQueryEnabled();
+  return useQuery({
+    queryKey: [...CAJA_QUERY_KEY, empresaId, "abiertas"],
+    queryFn: fetchCajasAbiertas,
+    enabled: sessionEnabled && enabled,
+    staleTime: 0,
+  });
+}
+
+/**
+ * Entrega de efectivo de la caja `sesionId` a otra caja abierta. Propone la caja
+ * principal y todo el efectivo esperado; los rechazos conocidos del backend
+ * (`CAJA_EFECTIVO_INSUFICIENTE`, `CAJA_SESION_NO_ABIERTA`…) quedan en `serverError`.
+ */
+export function useEntregaForm(
+  sesionId: string,
+  esperado: number,
+  destinos: CajaAbierta[],
+) {
+  // "" sigue al destino propuesto hasta que el cajero elige otro.
+  const [elegido, setElegido] = useState("");
+  const [monto, setMontoState] = useState(() =>
+    formatMontoInput(Math.max(0, esperado)),
+  );
+  const [observaciones, setObservaciones] = useState("");
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const destinoId = destinos.some((d) => d.id === elegido)
+    ? elegido
+    : destinoPredeterminado(destinos);
+  const destino = destinos.find((d) => d.id === destinoId) ?? null;
+  const evaluacion = evaluarEntrega({
+    destinoId,
+    montoTexto: monto,
+    esperado,
+    observaciones,
+  });
+
+  /** Devuelve la caja que entregó, o `null` si el backend rechazó la entrega. */
+  const submit = async (): Promise<CajaSesionConResumen | null> => {
+    if (!evaluacion.payload)
+      throw new Error(evaluacion.error ?? "Completa la entrega.");
+    setServerError(null);
+    try {
+      return await entregarCaja(sesionId, evaluacion.payload);
+    } catch (e) {
+      const mensaje = mensajeErrorEntrega(e);
+      if (!mensaje) throw e;
+      setServerError(mensaje);
+      return null;
+    }
+  };
+
+  return {
+    destinoId,
+    destino,
+    setDestinoId: (id: string) => {
+      setElegido(id);
+      setServerError(null);
+    },
+    monto,
+    setMonto: (v: string) => {
+      setMontoState(v);
+      setServerError(null);
+    },
+    observaciones,
+    setObservaciones,
+    evaluacion,
+    serverError,
+    submit,
+  };
+}
+export type EntregaForm = ReturnType<typeof useEntregaForm>;
 
 /** Supervisores (`caja:ver` o `caja:aprobar`): ven las alertas de diferencias. */
 export function puedeVerAlertas(user: AuthUser | null) {
@@ -278,7 +393,9 @@ export function useAjustarCierreForm(sesionId: string, esperado: number) {
  */
 export function useCerrarCajaForm(sesionId: string, esperado: number) {
   // Arranca con lo que calculó el sistema; el cajero solo lo cambia si al contar hay diferencia.
-  const [contado, setContado] = useState(() => formatMontoInput(esperado));
+  // `null`: sigue al esperado (que baja si se entrega efectivo antes de cerrar).
+  const [contadoEditado, setContadoEditado] = useState<string | null>(null);
+  const contado = contadoEditado ?? formatMontoInput(esperado);
   const [observaciones, setObservaciones] = useState("");
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -312,7 +429,9 @@ export function useCerrarCajaForm(sesionId: string, esperado: number) {
 
   return {
     contado,
-    setContado,
+    setContado: (v: string) => setContadoEditado(v),
+    /** Vuelve a proponer el esperado (p. ej. al cambiar la entrega previa al cierre). */
+    resetContado: () => setContadoEditado(null),
     observaciones,
     setObservaciones,
     evaluacion,

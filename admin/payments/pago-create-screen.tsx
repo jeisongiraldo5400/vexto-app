@@ -1,14 +1,7 @@
 import { useMetodosAbono } from "@/admin/credits/hooks";
 import { ChoiceField } from "@/admin/repairs/choice-field";
-import {
-  ActionButton,
-  Card,
-  Field,
-  Heading,
-  Line,
-  Screen,
-  Title,
-} from "@/components/ui/kit";
+import { HeroCard, HeroLine, SectionCard } from "@/components/ui/design";
+import { ActionButton, Field, Line, Screen, Title } from "@/components/ui/kit";
 import { formatCurrency } from "@/core/format";
 import { useActionRunner } from "@/core/query/use-action-runner";
 import { useRouter } from "expo-router";
@@ -27,34 +20,38 @@ export function PagoCreateScreen() {
       <Title subtitle="Abona a una venta buscándola por su factura.">
         Registrar pago
       </Title>
-      <Field
-        label="Número de factura"
-        value={form.factura}
-        onChange={form.setFactura}
-        autoCapitalize="characters"
-      />
-      <ActionButton
-        label="Buscar venta"
-        busy={form.searching}
-        disabled={!form.factura.trim()}
-        onPress={() => void form.buscar()}
-      />
-      {form.lookupError ? <Line tone="error">{form.lookupError}</Line> : null}
+      <SectionCard title="Factura" icon="search">
+        <Field
+          label="Número de factura"
+          value={form.factura}
+          onChange={form.setFactura}
+          autoCapitalize="characters"
+        />
+        <ActionButton
+          label="Buscar venta"
+          busy={form.searching}
+          disabled={!form.factura.trim()}
+          onPress={() => void form.buscar()}
+        />
+        {form.lookupError ? <Line tone="error">{form.lookupError}</Line> : null}
+      </SectionCard>
       {v && (
         <>
-          <Card>
-            <Line bold>{v.numeroFactura}</Line>
-            <Line>{`Cliente: ${v.clienteNombre ?? "Sin cliente"}`}</Line>
-            <Line>{`Total: ${formatCurrency(v.total)}`}</Line>
-            <Line bold tone={form.saldo > 0 ? "warning" : "success"}>
-              {`Saldo pendiente: ${formatCurrency(form.saldo)}`}
-            </Line>
-          </Card>
+          <HeroCard
+            eyebrow={`Factura ${v.numeroFactura}`}
+            title={form.saldo > 0 ? "Saldo pendiente" : "Venta pagada"}
+            amount={formatCurrency(form.saldo > 0 ? form.saldo : v.total)}
+            badge={form.saldo > 0 ? "Con saldo" : "Pagada"}
+          >
+            <HeroLine icon="person">
+              {v.clienteNombre ?? "Sin cliente"}
+            </HeroLine>
+            <HeroLine icon="receipt-long">{`Total de la venta ${formatCurrency(v.total)}`}</HeroLine>
+          </HeroCard>
           {form.saldo <= 0 ? (
             <Line tone="success">La venta no tiene saldo pendiente.</Line>
           ) : (
-            <>
-              <Heading>Pago</Heading>
+            <SectionCard title="Pago" icon="payments">
               <ChoiceField
                 label="Método de pago"
                 value={form.method}
@@ -93,7 +90,7 @@ export function PagoCreateScreen() {
                   })
                 }
               />
-            </>
+            </SectionCard>
           )}
         </>
       )}

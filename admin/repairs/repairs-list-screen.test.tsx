@@ -42,7 +42,8 @@ describe('RepairsListScreen', () => {
 
     resolve({ items: [order('1', 'IN_REPAIR')], total: 1 });
     await waitFor(() => view.getByText('OR-1'));
-    expect(view.text()).toContain('En reparación · NORMAL');
+    view.getByText('En reparación');
+    view.getByText('Prioridad normal');
     expect(view.text()).toContain('Sin problema reportado');
     expect(fetchRepairs).toHaveBeenCalledWith('', 1, true);
 
@@ -54,7 +55,8 @@ describe('RepairsListScreen', () => {
     fetchRepairs.mockResolvedValue({ items: [], total: 0 });
     const view = render(withQuery(<RepairsListScreen />));
     await waitFor(() => view.getByText('No tienes órdenes asignadas.'));
-    expect(view.isDisabled('Siguiente')).toBe(true);
+    // Con una sola página no se muestra el paginador.
+    expect(view.queryByText('Siguiente')).toBeNull();
   });
 
   it('muestra el error y permite reintentar', async () => {
@@ -88,7 +90,8 @@ describe('RepairsListScreen', () => {
   it('pagina de 50 en 50 y reinicia la página al buscar', async () => {
     fetchRepairs.mockResolvedValue({ items: [order('1')], total: 120 });
     const view = render(withQuery(<RepairsListScreen />));
-    await waitFor(() => view.getByText('1 · 120 órdenes'));
+    await waitFor(() => view.getByText('Página 1 de 3'));
+    view.getByText('120 órdenes');
     expect(view.isDisabled('Anterior')).toBe(true);
     view.press('Siguiente');
     await waitFor(() => expect(fetchRepairs).toHaveBeenLastCalledWith('', 2, true));

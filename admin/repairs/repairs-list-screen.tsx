@@ -3,15 +3,13 @@ import { useAuthStore } from "@/admin/auth/store/auth-store";
 import { BarcodeScannerModal } from "@/admin/sales/components/barcode-scanner-modal";
 import { fetchRepairs } from "@/admin/repairs/adapters";
 import { useRepairsQuery } from "@/admin/repairs/hooks";
-import {
-  Colors,
-  Radius,
-  Spacing,
-  TouchTarget,
-  cardElevationShadow,
-} from "@/constants/theme";
+import { EmptyState, ListCard } from "@/components/ui/design";
+import { ActionButton, Pager } from "@/components/ui/kit";
+import { Colors, Radius, Spacing, TouchTarget } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { useTabBarSpace } from "@/hooks/use-tab-bar-space";
+import { MaterialIcons } from "@expo/vector-icons";
 import { type Href, useRouter } from "expo-router";
 import { useState } from "react";
 import {
@@ -23,22 +21,16 @@ import {
   View,
 } from "react-native";
 
-const LABEL: Record<string, string> = {
-  RECEIVED: "Recibida",
-  PENDING_DIAGNOSIS: "Pendiente diagnóstico",
-  DIAGNOSING: "Diagnosticando",
-  IN_REPAIR: "En reparación",
-  WAITING_PART: "Esperando repuesto",
-  QUALITY_CONTROL: "QA",
-  READY_FOR_PICKUP: "Lista",
-  DELIVERED: "Entregada",
-  URGENT: "Urgente",
-};
+import { priorityLabel, statusLabel, statusTone } from "./components/repair-status";
+
+/** Tamaño de página de `GET reparaciones`. */
+const PAGE_SIZE = 50;
 
 export function RepairsListScreen() {
   const scheme = useColorScheme();
   const c = Colors[scheme ?? "light"];
   const router = useRouter();
+  const bottom = useTabBarSpace();
   const user = useAuthStore((s) => s.user);
   const [mine, setMine] = useState(true);
   const [page, setPage] = useState(1);
@@ -51,16 +43,19 @@ export function RepairsListScreen() {
     [],
   );
   const items = q.data?.items ?? [];
-  const filtered = items;
+  const total = q.data?.total ?? 0;
+  const open = (id: string) => router.push(`/(app)/reparacion/${id}` as Href);
 
   // Carga y error se muestran dentro de la lista: el buscador no se desmonta
   // y conserva el foco mientras se escribe.
   return (
     <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: c.background }}
       contentContainerStyle={{
         padding: Spacing.lg,
-        paddingBottom: 110,
+        paddingBottom: bottom,
         gap: Spacing.md,
       }}
     >
@@ -80,120 +75,153 @@ export function RepairsListScreen() {
         </Text>
       </View>
       {canAccess(user, "reparaciones", "reparaciones:crear") && (
-        <Pressable
+        <ActionButton
+          variant="primary"
+          label="Recibir equipo"
           onPress={() => router.push("/(app)/reparacion/nueva" as Href)}
-        >
-          <Text style={{ color: c.tint }}>Recibir equipo</Text>
-        </Pressable>
+        />
       )}
-      {canAccess(user, "reparaciones", "reparaciones:ver-todas") && (
-        <Pressable
-          onPress={() => {
-            setMine(!mine);
-            setPage(1);
+      <View style={{ gap: Spacing.sm }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            minHeight: 50,
+            paddingHorizontal: 12,
+            borderWidth: 1,
+            borderColor: c.inputBorder,
+            backgroundColor: c.inputBackground,
+            borderRadius: Radius.md,
           }}
         >
-          <Text style={{ color: c.tint }}>
-            {mine ? "Ver todas las órdenes" : "Ver mis órdenes"}
-          </Text>
-        </Pressable>
-      )}
-      <TextInput
-        value={search}
-        onChangeText={(v) => {
-          setSearch(v);
-          setPage(1);
-        }}
-        placeholder="Buscar por número"
-        placeholderTextColor={c.textSecondary}
-        style={{
-          minHeight: TouchTarget,
-          borderWidth: 1,
-          borderColor: c.inputBorder,
-          backgroundColor: c.inputBackground,
-          borderRadius: Radius.md,
-          paddingHorizontal: 14,
-          color: c.text,
-        }}
-      />
-      <Pressable
-        onPress={() => setScannerOpen(true)}
-        style={{
-          minHeight: TouchTarget,
-          justifyContent: "center",
-          borderWidth: 1,
-          borderColor: c.tint,
-          paddingHorizontal: 14,
-          borderRadius: Radius.md,
-        }}
-      >
-        <Text style={{ color: c.tint, textAlign: "center", fontWeight: "600" }}>
-          Escanear IMEI / orden
-        </Text>
-      </Pressable>
-      {q.isError ? (
-        <View>
-          <Text style={{ color: c.error }}>{q.error.message}</Text>
-          <Pressable onPress={() => void q.refetch()}>
-            <Text style={{ color: c.tint }}>Reintentar</Text>
-          </Pressable>
+          <MaterialIcons name="search" size={20} color={c.textMuted} />
+          <TextInput
+            value={search}
+            onChangeText={(v) => {
+              setSearch(v);
+              setPage(1);
+            }}
+            placeholder="Buscar por número"
+            placeholderTextColor={c.textMuted}
+            autoCapitalize="characters"
+            returnKeyType="search"
+            style={{ flex: 1, color: c.text, fontSize: 16, paddingVertical: 10 }}
+          />
+          {search ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Limpiar búsqueda"
+              hitSlop={8}
+              onPress={() => {
+                setSearch("");
+                setPage(1);
+              }}
+            >
+              <MaterialIcons name="close" size={20} color={c.textMuted} />
+            </Pressable>
+          ) : null}
         </View>
-      ) : null}
-      {q.isFetching ? <ActivityIndicator style={{ marginVertical: 8 }} /> : null}
-      {!q.isLoading && !q.isError && filtered.length === 0 ? (
-        <Text style={{ color: c.textSecondary }}>
-          No tienes órdenes asignadas.
-        </Text>
-      ) : null}
-      {filtered.map((item) => (
         <Pressable
-          key={item.id}
-          onPress={() => router.push(`/(app)/reparacion/${item.id}` as Href)}
-          style={({ pressed }) => [
-            cardElevationShadow(),
-            {
-              minHeight: TouchTarget,
-              backgroundColor: pressed ? c.tintMuted : c.card,
-              borderColor: c.cardBorder,
-              borderWidth: 1,
-              borderRadius: Radius.lg,
-              padding: Spacing.lg,
-            },
-          ]}
+          accessibilityRole="button"
+          accessibilityLabel="Escanear IMEI / orden"
+          onPress={() => setScannerOpen(true)}
+          style={({ pressed }) => ({
+            minHeight: 48,
+            flexDirection: "row",
+            gap: 8,
+            paddingHorizontal: 12,
+            alignItems: "center",
+            justifyContent: "center",
+            borderRadius: Radius.md,
+            backgroundColor: pressed ? c.tintMuted : c.card,
+            borderWidth: 1.5,
+            borderColor: c.tint,
+          })}
         >
-          <Text style={{ fontWeight: "700", color: c.text }}>
-            {item.orderNumber}
+          <MaterialIcons name="qr-code-scanner" size={20} color={c.tint} />
+          <Text style={{ color: c.tint, fontSize: 15, fontWeight: "700" }}>
+            Escanear IMEI / orden
           </Text>
-          <Text style={{ color: c.textSecondary, marginTop: 4 }}>
-            {LABEL[item.status] ?? item.status} · {item.priority}
-          </Text>
-          <Text style={{ color: c.text, marginTop: 6 }}>
-            {item.reportedIssue ?? "Sin problema reportado"}
-          </Text>
-        </Pressable>
-      ))}
-      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-        <Pressable disabled={page === 1} onPress={() => setPage(page - 1)}>
-          <Text style={{ color: c.tint }}>Anterior</Text>
-        </Pressable>
-        <Text style={{ color: c.text }}>
-          {page} · {q.data?.total ?? 0} órdenes
-        </Text>
-        <Pressable
-          disabled={page * 50 >= (q.data?.total ?? 0)}
-          onPress={() => setPage(page + 1)}
-        >
-          <Text style={{ color: c.tint }}>Siguiente</Text>
         </Pressable>
       </View>
-      {matches.map((m) => (
-        <Pressable
-          key={m.id}
-          onPress={() => router.push(`/(app)/reparacion/${m.id}` as Href)}
-        >
-          <Text style={{ color: c.tint }}>Abrir {m.orderNumber}</Text>
-        </Pressable>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          minHeight: 32,
+        }}
+      >
+        <Text style={{ color: c.textSecondary, fontSize: 13, fontWeight: "600" }}>
+          {q.data ? `${total} ${total === 1 ? "orden" : "órdenes"}` : ""}
+        </Text>
+        {canAccess(user, "reparaciones", "reparaciones:ver-todas") && (
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={() => {
+              setMine(!mine);
+              setPage(1);
+            }}
+            style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: TouchTarget }}
+          >
+            <MaterialIcons name={mine ? "groups" : "person"} size={18} color={c.tint} />
+            <Text style={{ color: c.tint, fontWeight: "700" }}>
+              {mine ? "Ver todas las órdenes" : "Ver mis órdenes"}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+      {matches.length > 0 ? (
+        <View style={{ gap: Spacing.sm }}>
+          <Text style={{ color: c.textSecondary, fontSize: 13, fontWeight: "700" }}>
+            Coincidencias del escaneo
+          </Text>
+          {matches.map((m) => (
+            <ListCard
+              key={m.id}
+              icon="qr-code"
+              tone="info"
+              title={`Abrir ${m.orderNumber}`}
+              onPress={() => open(m.id)}
+            />
+          ))}
+        </View>
+      ) : null}
+      {q.isError ? (
+        <View style={{ gap: Spacing.sm }}>
+          <EmptyState icon="cloud-off" title="No pudimos cargar las órdenes" />
+          <Text style={{ color: c.error, textAlign: "center" }}>{q.error.message}</Text>
+          <ActionButton label="Reintentar" onPress={() => void q.refetch()} />
+        </View>
+      ) : null}
+      {q.isFetching ? (
+        <ActivityIndicator color={c.tint} style={{ marginVertical: 8 }} />
+      ) : null}
+      {!q.isLoading && !q.isError && items.length === 0 ? (
+        <EmptyState
+          icon="build-circle"
+          title="No tienes órdenes asignadas."
+          subtitle={search ? "Prueba con otro número o escanea el código." : undefined}
+        />
+      ) : null}
+      {items.map((item) => (
+        <ListCard
+          key={item.id}
+          icon="build"
+          tone={statusTone(item.status)}
+          title={item.orderNumber}
+          subtitle={item.reportedIssue ?? "Sin problema reportado"}
+          meta={`Prioridad ${priorityLabel(item.priority).toLowerCase()}`}
+          badge={statusLabel(item.status)}
+          badgeTone={statusTone(item.status)}
+          onPress={() => open(item.id)}
+        />
       ))}
+      {total > PAGE_SIZE ? (
+        <Pager page={page} pageSize={PAGE_SIZE} total={total} onChange={setPage} />
+      ) : null}
       <BarcodeScannerModal
         visible={scannerOpen}
         tint={c.tint}

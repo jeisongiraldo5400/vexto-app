@@ -11,18 +11,20 @@ import {
   validarPagosLineasMobile,
   type PagoLineaMobile,
 } from '@/admin/sales/components/pagos-multi-select-section';
+import { SheetFooter, SheetHeader } from '@/admin/sales/components/sheet-header';
 import { metodosCuotaInicial } from '@/admin/sales/constants/metodos-pago';
+import { SectionCard } from '@/components/ui/design';
+import { MaterialIcons } from '@expo/vector-icons';
 import type { CrearVentaCreditoPagoLinea } from '@/admin/sales/adapters/credito.adapter';
 import { MontoInput } from '@/components/ui/monto-input';
 import { formatCurrency } from '@/core/format';
 import { parseMonto } from '@/core/utils/money';
 import type { Cliente, MetodoPago } from '@/core/types';
-import { Colors } from '@/constants/theme';
+import { Colors, Radius, Spacing, TouchTarget } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -108,6 +110,8 @@ export function CreditoVentaModal({
   const freq = Math.max(1, parseInt(frecuenciaDias, 10) || 30);
   const saldoFinanciado = Math.max(0, totalVenta - cuotaInicialNum);
 
+  const inputColors = { borderColor: c.inputBorder, backgroundColor: c.inputBackground, color: c.text };
+
   const preview = useMemo(
     () => previewCuotas(totalVenta, cuotaInicialNum, saldoFinanciado > 0 ? numCuotas : 1, freq),
     [totalVenta, cuotaInicialNum, numCuotas, freq, saldoFinanciado],
@@ -156,22 +160,24 @@ export function CreditoVentaModal({
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={[styles.container, { backgroundColor: c.background, paddingTop: insets.top }]}>
-        <View style={styles.header}>
-          <Text style={[styles.title, { color: c.text }]}>Venta a crédito</Text>
-          <Pressable onPress={onClose} hitSlop={12}>
-            <Text style={{ color: tint, fontWeight: '600' }}>Cancelar</Text>
-          </Pressable>
-        </View>
+        <SheetHeader icon="event-note" title="Venta a crédito" subtitle="Crédito propio con cronograma de cuotas" onClose={onClose} />
 
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={{ color: c.textSecondary, marginBottom: 8 }}>
-            Total: {formatCurrency(totalVenta)} · {cart.length} producto(s)
-          </Text>
+          <View style={[styles.totalCard, { backgroundColor: tint }]}>
+            <Text style={[styles.totalEyebrow, { color: onPrimary }]}>
+              Total: {formatCurrency(totalVenta)} · {cart.length} producto(s)
+            </Text>
+            <Text style={[styles.totalAmount, { color: onPrimary }]}>{formatCurrency(saldoFinanciado)}</Text>
+            <Text style={[styles.totalNote, { color: onPrimary }]}>Saldo a financiar</Text>
+          </View>
 
-          <Text style={{ color: c.textSecondary, marginBottom: 8 }}>
-            Método de pago: crédito propio. La cuota inicial forma parte del cronograma y se cobra en
-            contado al registrar la venta.
-          </Text>
+          <View style={[styles.note, { backgroundColor: c.tintMuted }]}>
+            <MaterialIcons name="info-outline" size={18} color={tint} />
+            <Text style={{ flex: 1, color: c.textSecondary, fontSize: 13, lineHeight: 18 }}>
+              Método de pago: crédito propio. La cuota inicial forma parte del cronograma y se cobra en
+              contado al registrar la venta.
+            </Text>
+          </View>
 
           <ClienteVentaSection
             modo={modoCliente}
@@ -184,72 +190,96 @@ export function CreditoVentaModal({
             onPrimary={onPrimary}
           />
 
-          <Text style={[styles.label, { color: c.text }]}>Cuota inicial</Text>
-          <MontoInput
-            value={cuotaInicial}
-            onChangeText={setCuotaInicial}
-            placeholder="Primera cuota del cronograma (opcional)"
-            style={[styles.input, { borderColor: c.border, color: c.text }]}
-          />
-
-          {cuotaInicialNum > 0 ? (
-            <View style={{ marginTop: 12 }}>
-              <Text style={[styles.label, { color: c.text }]}>Cobro de la cuota inicial</Text>
-              <PagosMultiSelectSection
-                metodos={metodosCuota}
-                lineas={lineasCuota}
-                totalObjetivo={cuotaInicialNum}
-                onLineasChange={setLineasCuota}
-                tint={tint}
-                c={c}
-                totalLabel="Cuota inicial"
+          <SectionCard title="Condiciones" icon="tune">
+            <View style={{ gap: 6 }}>
+              <Text style={[styles.label, { color: c.textSecondary }]}>Cuota inicial</Text>
+              <MontoInput
+                value={cuotaInicial}
+                onChangeText={setCuotaInicial}
+                placeholder="Primera cuota del cronograma (opcional)"
+                placeholderTextColor={c.textMuted}
+                style={[styles.input, inputColors]}
               />
             </View>
-          ) : null}
 
-          <Text style={[styles.label, { color: c.text }]}>Número de cuotas</Text>
-          <TextInput
-            value={numeroCuotas}
-            onChangeText={setNumeroCuotas}
-            keyboardType="number-pad"
-            editable={saldoFinanciado > 0}
-            style={[styles.input, { borderColor: c.border, color: c.text }]}
-          />
+            {cuotaInicialNum > 0 ? (
+              <View style={{ gap: 8 }}>
+                <Text style={[styles.label, { color: c.text }]}>Cobro de la cuota inicial</Text>
+                <PagosMultiSelectSection
+                  metodos={metodosCuota}
+                  lineas={lineasCuota}
+                  totalObjetivo={cuotaInicialNum}
+                  onLineasChange={setLineasCuota}
+                  tint={tint}
+                  c={c}
+                  totalLabel="Cuota inicial"
+                />
+              </View>
+            ) : null}
 
-          <Text style={[styles.label, { color: c.text }]}>Frecuencia (días)</Text>
-          <TextInput
-            value={frecuenciaDias}
-            onChangeText={setFrecuenciaDias}
-            keyboardType="number-pad"
-            editable={saldoFinanciado > 0}
-            style={[styles.input, { borderColor: c.border, color: c.text }]}
-          />
-
-          <Text style={[styles.label, { color: c.text, marginTop: 12 }]}>Cronograma</Text>
-          {preview.map((cu) => (
-            <View key={cu.numero} style={[styles.previewRow, { borderColor: c.border }]}>
-              <Text style={{ color: c.text }}>
-                {cu.numero === 0 ? 'Inicial' : `Cuota ${cu.numero}`}
-              </Text>
-              <Text style={{ color: c.textSecondary }}>
-                {formatCurrency(cu.monto)} · {cu.fecha}
-              </Text>
+            <View style={styles.twoCols}>
+              <View style={styles.col}>
+                <Text style={[styles.label, { color: c.textSecondary }]}>Número de cuotas</Text>
+                <TextInput
+                  value={numeroCuotas}
+                  onChangeText={setNumeroCuotas}
+                  keyboardType="number-pad"
+                  editable={saldoFinanciado > 0}
+                  style={[styles.input, inputColors, saldoFinanciado > 0 ? null : styles.inputOff]}
+                />
+              </View>
+              <View style={styles.col}>
+                <Text style={[styles.label, { color: c.textSecondary }]}>Frecuencia (días)</Text>
+                <TextInput
+                  value={frecuenciaDias}
+                  onChangeText={setFrecuenciaDias}
+                  keyboardType="number-pad"
+                  editable={saldoFinanciado > 0}
+                  style={[styles.input, inputColors, saldoFinanciado > 0 ? null : styles.inputOff]}
+                />
+              </View>
             </View>
-          ))}
+          </SectionCard>
 
-          {error ? <Text style={{ color: c.error, marginTop: 8 }}>{error}</Text> : null}
+          <SectionCard title="Cronograma" icon="calendar-today">
+            <View>
+              {preview.map((cu, i) => (
+                <View
+                  key={cu.numero}
+                  style={[styles.previewRow, { borderTopColor: c.borderSubtle, borderTopWidth: i === 0 ? 0 : StyleSheet.hairlineWidth }]}>
+                  <View style={[styles.cuotaNum, { backgroundColor: cu.numero === 0 ? tint : c.tintMuted }]}>
+                    <Text style={{ color: cu.numero === 0 ? onPrimary : tint, fontSize: 12, fontWeight: '800' }}>
+                      {cu.numero === 0 ? 'In' : String(cu.numero)}
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: c.text, fontWeight: '700' }}>
+                      {cu.numero === 0 ? 'Inicial' : `Cuota ${cu.numero}`}
+                    </Text>
+                    <Text style={{ color: c.textMuted, fontSize: 12 }}>{cu.fecha}</Text>
+                  </View>
+                  <Text style={{ color: c.text, fontWeight: '800' }}>{formatCurrency(cu.monto)}</Text>
+                </View>
+              ))}
+            </View>
+          </SectionCard>
+
+          {error ? (
+            <View style={[styles.errBox, { backgroundColor: c.error + '14', borderColor: c.error + '40' }]}>
+              <MaterialIcons name="error-outline" size={18} color={c.error} />
+              <Text style={{ flex: 1, color: c.error, fontWeight: '600' }}>{error}</Text>
+            </View>
+          ) : null}
         </ScrollView>
 
-        <View style={[styles.footer, { paddingBottom: insets.bottom + 12, borderTopColor: c.border }]}>
-          <Pressable
-            onPress={handleConfirm}
-            disabled={loading}
-            style={[styles.confirm, { backgroundColor: tint, opacity: loading ? 0.7 : 1 }]}>
-            <Text style={{ color: onPrimary, fontWeight: '700', fontSize: 16 }}>
-              {loading ? 'Procesando…' : 'Confirmar crédito'}
-            </Text>
-          </Pressable>
-        </View>
+        <SheetFooter
+          bottomInset={insets.bottom}
+          label={loading ? 'Procesando…' : 'Confirmar crédito'}
+          onPress={handleConfirm}
+          disabled={loading}
+          tint={tint}
+          onPrimary={onPrimary}
+        />
       </View>
     </Modal>
   );
@@ -257,33 +287,37 @@ export function CreditoVentaModal({
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  title: { fontSize: 18, fontWeight: '800' },
-  content: { padding: 16, paddingBottom: 32 },
-  label: { fontSize: 13, fontWeight: '600', marginTop: 12, marginBottom: 4 },
+  content: { padding: Spacing.lg, paddingBottom: Spacing.xxl, gap: Spacing.md },
+  totalCard: { borderRadius: Radius.xl, padding: Spacing.lg, gap: 2 },
+  totalEyebrow: { fontSize: 13, fontWeight: '600', opacity: 0.85 },
+  totalAmount: { fontSize: 30, fontWeight: '800', letterSpacing: -0.6, marginTop: 4 },
+  totalNote: { fontSize: 13, opacity: 0.85 },
+  note: { flexDirection: 'row', gap: 8, borderRadius: Radius.md, padding: Spacing.md },
+  label: { fontSize: 13, fontWeight: '600' },
   input: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    borderWidth: 1,
+    borderRadius: Radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: TouchTarget + 2,
     fontSize: 16,
   },
+  inputOff: { opacity: 0.5 },
+  twoCols: { flexDirection: 'row', gap: Spacing.md },
+  col: { flex: 1, gap: 6 },
   previewRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
   },
-  footer: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 16,
-    paddingTop: 12,
+  cuotaNum: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  errBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
   },
-  confirm: { borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
 });

@@ -3,17 +3,24 @@ import { useDashboardQuery } from "@/admin/home/hooks/use-dashboard-query";
 import {
   PeriodoRow,
   ProductoRow,
-  StatCard,
+  StatTile,
 } from "@/admin/home/components/dashboard-rows";
+import { CajaHomeCard } from "@/admin/home/components/caja-home-card";
+import { HomeHeader, HomeSectionTitle, saludo } from "@/admin/home/components/home-header";
 import { OperatorHome } from "@/admin/home/components/operator-home";
-import { Colors } from "@/constants/theme";
+import { QuickActionsGrid, quickActionsFor } from "@/admin/home/components/quick-actions";
+import { EmptyState, HeroCard, HeroLine, IconTile, SectionCard } from "@/components/ui/design";
+import { Colors, Radius, Spacing } from "@/constants/theme";
 import { formatCurrency, formatNumber } from "@/core/format";
 import { ApiError } from "@/core/http/api";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useTabBarSpace } from "@/hooks/use-tab-bar-space";
+import { MaterialIcons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router/react-navigation";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import {
   ActivityIndicator,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -25,6 +32,7 @@ import { useAuth } from "@/admin/auth/hooks/use-auth";
 
 export default function InicioScreen() {
   const insets = useSafeAreaInsets();
+  const bottomSpace = useTabBarSpace();
   const scheme = useColorScheme();
   const c = Colors[scheme ?? "light"];
   const { user } = useAuth();
@@ -39,6 +47,7 @@ export default function InicioScreen() {
     "reparaciones",
     "reparaciones:ver",
   );
+  const acciones = useMemo(() => quickActionsFor(user), [user]);
 
   const { data, isLoading, isError, error, refetch, isFetching } =
     useDashboardQuery(reportesHabilitado);
@@ -76,6 +85,14 @@ export default function InicioScreen() {
     );
   }
 
+  const contentStyle = [
+    styles.scroll,
+    { paddingTop: insets.top + Spacing.md, paddingBottom: bottomSpace },
+  ];
+  const refresh = (
+    <RefreshControl refreshing={isFetching} onRefresh={onRefresh} tintColor={c.tint} progressViewOffset={insets.top} />
+  );
+
   if (isLoading) {
     return (
       <View
@@ -95,22 +112,35 @@ export default function InicioScreen() {
   if (errMsg) {
     return (
       <ScrollView
-        contentContainerStyle={[
-          styles.center,
-          { paddingTop: insets.top + 40, backgroundColor: c.background },
-        ]}
-        refreshControl={
-          <RefreshControl
-            refreshing={isFetching}
-            onRefresh={onRefresh}
-            tintColor={c.tint}
-          />
-        }
+        style={{ backgroundColor: c.background }}
+        contentContainerStyle={contentStyle}
+        refreshControl={refresh}
       >
-        <Text style={[styles.errText, { color: c.error }]}>{errMsg}</Text>
-        <Text style={[styles.errHint, { color: c.textSecondary }]}>
-          Toca para reintentar
-        </Text>
+        <HomeHeader user={user} eyebrow={saludo()} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Reintentar cargar el resumen"
+          onPress={onRefresh}
+          style={({ pressed }) => [
+            styles.errCard,
+            { backgroundColor: pressed ? c.tintMuted : c.card, borderColor: c.cardBorder },
+          ]}
+        >
+          <IconTile icon="cloud-off" tone="error" size={52} />
+          <Text style={[styles.errText, { color: c.text }]}>{errMsg}</Text>
+          <View style={[styles.retryPill, { backgroundColor: c.tintMuted }]}>
+            <MaterialIcons name="refresh" size={16} color={c.tint} />
+            <Text style={[styles.errHint, { color: c.tint }]}>
+              Toca para reintentar
+            </Text>
+          </View>
+        </Pressable>
+        {acciones.length > 0 ? (
+          <>
+            <HomeSectionTitle>Accesos rápidos</HomeSectionTitle>
+            <QuickActionsGrid actions={acciones} />
+          </>
+        ) : null}
       </ScrollView>
     );
   }
@@ -120,99 +150,111 @@ export default function InicioScreen() {
   const periodoOrdenado = [...(d.ventasPorPeriodo ?? [])].sort((a, b) =>
     b.fecha.localeCompare(a.fecha),
   );
+  const maxPeriodo = periodoOrdenado.reduce((m, p) => Math.max(m, p.montoTotal), 0);
+  const totalPeriodo = periodoOrdenado.reduce((s, p) => s + p.montoTotal, 0);
 
   return (
     <ScrollView
       style={{ backgroundColor: c.background }}
-      contentContainerStyle={[
-        styles.scroll,
-        { paddingBottom: insets.bottom + 32 },
-      ]}
+      contentContainerStyle={contentStyle}
       showsVerticalScrollIndicator={false}
-      refreshControl={
-        <RefreshControl
-          refreshing={isFetching}
-          onRefresh={onRefresh}
-          tintColor={c.tint}
-        />
-      }
+      refreshControl={refresh}
     >
-      <Text style={{ color: c.textSecondary, fontSize: 14 }}>
-        {(() => {
-          const hour = new Date().getHours();
-          if (hour < 12) return "Buenos días";
-          if (hour < 19) return "Buenas tardes";
-          return "Buenas noches";
-        })()}
-      </Text>
-      <Text
-        style={{
-          color: c.text,
-          fontSize: 26,
-          fontWeight: "800",
-          letterSpacing: -0.6,
-          marginBottom: 4,
-        }}
+      <HomeHeader user={user} eyebrow={saludo()} />
+
+      <HeroCard
+        eyebrow="Resumen de hoy"
+        title="Ventas de hoy"
+        amount={formatCurrency(d.ventasHoy)}
+        badge={isFetching ? "Actualizando…" : undefined}
       >
-        {user?.fullName?.trim().split(/\s+/)[0] || "Vexto"}
-      </Text>
+        <HeroLine icon="payments">{`Pagos recibidos hoy · ${formatCurrency(d.pagosHoy)}`}</HeroLine>
+        <HeroLine icon="date-range">{`Esta semana · ${formatCurrency(d.ventasSemana)}`}</HeroLine>
+      </HeroCard>
 
-      {/* Stat cards — fila 1 */}
-      <Text style={[styles.sectionTitle, { color: c.text }]}>Ventas</Text>
+      <CajaHomeCard />
+
+      <HomeSectionTitle>Indicadores</HomeSectionTitle>
       <View style={styles.statRow}>
-        <StatCard label="Hoy" value={formatCurrency(d.ventasHoy)} accent />
-        <StatCard label="Este mes" value={formatCurrency(d.ventasMes)} />
+        <StatTile icon="calendar-month" label="Este mes" value={formatCurrency(d.ventasMes)} />
+        <StatTile
+          icon="account-balance-wallet"
+          tone="success"
+          label="Pagos hoy"
+          value={formatCurrency(d.pagosHoy)}
+        />
       </View>
       <View style={styles.statRow}>
-        <StatCard label="Esta semana" value={formatCurrency(d.ventasSemana)} />
-        <StatCard label="Pagos hoy" value={formatCurrency(d.pagosHoy)} />
-      </View>
-
-      {/* Stat cards — fila 2: indicadores */}
-      <Text style={[styles.sectionTitle, { color: c.text }]}>Indicadores</Text>
-      <View style={styles.statRow}>
-        <StatCard
+        <StatTile
+          icon="warning-amber"
+          tone={d.productosBajoStock > 0 ? "warning" : "neutral"}
           label="Bajo stock"
           value={formatNumber(d.productosBajoStock)}
+          hint="productos"
         />
-        <StatCard label="Clientes" value={formatNumber(d.totalClientes)} />
+        <StatTile icon="people" tone="info" label="Clientes" value={formatNumber(d.totalClientes)} hint="registrados" />
       </View>
 
-      {/* Top productos vendidos */}
-      {masVendidos.length > 0 ? (
+      {acciones.length > 0 ? (
         <>
-          <Text style={[styles.sectionTitle, { color: c.text }]}>
-            Top productos (mes)
-          </Text>
-          {masVendidos.map((p, i) => (
-            <ProductoRow key={p.productoId} item={p} rank={i + 1} />
-          ))}
+          <HomeSectionTitle>Accesos rápidos</HomeSectionTitle>
+          <QuickActionsGrid actions={acciones} />
         </>
       ) : null}
 
-      {/* Ventas por período — últimos 7 días */}
+      {masVendidos.length > 0 ? (
+        <SectionCard title="Top productos del mes" icon="emoji-events">
+          <View>
+            {masVendidos.map((p, i) => (
+              <ProductoRow
+                key={p.productoId}
+                item={p}
+                rank={i + 1}
+                last={i === masVendidos.length - 1}
+              />
+            ))}
+          </View>
+        </SectionCard>
+      ) : null}
+
       {periodoOrdenado.length > 0 ? (
-        <>
-          <Text style={[styles.sectionTitle, { color: c.text }]}>
-            Últimos 7 días
-          </Text>
-          {periodoOrdenado.map((p) => (
-            <PeriodoRow key={p.fecha} item={p} />
-          ))}
-        </>
+        <SectionCard
+          title="Últimos 7 días"
+          icon="bar-chart"
+          right={
+            <Text style={{ color: c.textSecondary, fontSize: 13, fontWeight: "700" }}>
+              {formatCurrency(totalPeriodo)}
+            </Text>
+          }
+        >
+          <View>
+            {periodoOrdenado.map((p, i) => (
+              <PeriodoRow
+                key={p.fecha}
+                item={p}
+                max={maxPeriodo}
+                last={i === periodoOrdenado.length - 1}
+              />
+            ))}
+          </View>
+        </SectionCard>
       ) : null}
 
       {masVendidos.length === 0 && periodoOrdenado.length === 0 ? (
-        <Text style={[styles.emptyHint, { color: c.textMuted }]}>
-          Aún no hay ventas registradas para mostrar.
-        </Text>
+        <View style={[styles.emptyCard, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
+          <EmptyState
+            icon="insights"
+            title="Aún no hay ventas registradas para mostrar."
+            subtitle="Cuando registres ventas verás aquí los productos más vendidos y la tendencia de la semana."
+          />
+        </View>
       ) : null}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 110 },
+  scroll: { paddingHorizontal: Spacing.lg, gap: Spacing.md },
   center: {
     flex: 1,
     justifyContent: "center",
@@ -221,21 +263,30 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   loadingText: { fontSize: 16, marginTop: 8 },
+  errCard: {
+    alignItems: "center",
+    gap: 10,
+    padding: Spacing.xl,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    marginTop: Spacing.sm,
+  },
   errText: {
     fontSize: 16,
-    fontWeight: "600",
+    fontWeight: "700",
     textAlign: "center",
-    marginBottom: 8,
+    lineHeight: 22,
   },
-  errHint: { fontSize: 14, textAlign: "center" },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: "800",
-    letterSpacing: 0.5,
-    marginTop: 20,
-    marginBottom: 10,
-    textTransform: "uppercase",
+  errHint: { fontSize: 14, fontWeight: "700", textAlign: "center" },
+  retryPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 4,
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: Radius.pill,
   },
-  statRow: { flexDirection: "row", gap: 12, marginBottom: 12 },
-  emptyHint: { fontSize: 15, textAlign: "center", marginTop: 40 },
+  statRow: { flexDirection: "row", gap: Spacing.md },
+  emptyCard: { borderRadius: Radius.lg, borderWidth: 1, paddingHorizontal: Spacing.lg },
 });

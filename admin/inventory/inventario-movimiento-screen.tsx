@@ -3,17 +3,18 @@ import {
   ActionButton,
   Chips,
   Field,
-  Heading,
   Line,
   QueryState,
   Screen,
   Title,
 } from "@/components/ui/kit";
+import { Divider, InfoRow, SectionCard } from "@/components/ui/design";
 import { formatNumber } from "@/core/format";
 import { ApiError } from "@/core/http/api-error";
 import { parseCantidad } from "@/core/utils/money";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
+import { View } from "react-native";
 
 import {
   MOTIVOS,
@@ -26,6 +27,7 @@ import {
 } from "./adapters";
 import { AlmacenSelector } from "./components/almacen-selector";
 import { ProductoPicker } from "./components/producto-picker";
+import { estadoStock } from "./components/stock-estado";
 import {
   useAlmacenInventario,
   useInventarioPermisos,
@@ -162,92 +164,104 @@ export function InventarioMovimientoScreen() {
 
   return (
     <Screen>
-      <Title subtitle={AYUDA[tipo]}>Movimiento de inventario</Title>
-      <Chips
-        options={tipos.map((t) => ({ value: t, label: TIPO_LABEL[t] }))}
-        value={tipo}
-        onChange={cambiarTipo}
-      />
-      <AlmacenSelector
-        label={tipo === "transferencia" ? "Almacén origen" : "Almacén"}
-        almacenes={alm.almacenes}
-        value={almacenId}
-        onChange={(id) => {
-          alm.elegir(id);
-          if (id === destinoId) setDestinoId(null);
-          setExito(null);
-        }}
-        isLoading={alm.query.isLoading}
-        error={alm.query.error}
-        onRetry={() => void alm.query.refetch()}
-      />
-      {tipo === "transferencia" ? (
-        <AlmacenSelector
-          label="Almacén destino"
-          almacenes={alm.almacenes}
-          excluir={almacenId}
-          value={destinoValido}
-          onChange={setDestinoId}
-          isLoading={false}
-          error={null}
-          onRetry={() => {}}
+      <SectionCard title="Tipo de movimiento" icon="swap-vert">
+        <Chips
+          options={tipos.map((t) => ({ value: t, label: TIPO_LABEL[t] }))}
+          value={tipo}
+          onChange={cambiarTipo}
         />
-      ) : null}
+        <Line tone="secondary">{AYUDA[tipo]}</Line>
+      </SectionCard>
 
-      <Heading>Producto</Heading>
-      {permisos.buscarProductos || producto ? (
-        <ProductoPicker
-          value={producto}
-          onChange={(p) => {
-            setProducto(p);
+      <SectionCard title={tipo === "transferencia" ? "Almacenes" : "Almacén"} icon="warehouse">
+        <AlmacenSelector
+          label={tipo === "transferencia" ? "Almacén origen" : "Almacén"}
+          almacenes={alm.almacenes}
+          value={almacenId}
+          onChange={(id) => {
+            alm.elegir(id);
+            if (id === destinoId) setDestinoId(null);
+            setExito(null);
+          }}
+          isLoading={alm.query.isLoading}
+          error={alm.query.error}
+          onRetry={() => void alm.query.refetch()}
+        />
+        {tipo === "transferencia" ? (
+          <AlmacenSelector
+            label="Almacén destino"
+            almacenes={alm.almacenes}
+            excluir={almacenId}
+            value={destinoValido}
+            onChange={setDestinoId}
+            isLoading={false}
+            error={null}
+            onRetry={() => {}}
+          />
+        ) : null}
+      </SectionCard>
+
+      <SectionCard title="Producto" icon="inventory-2">
+        {permisos.buscarProductos || producto ? (
+          <ProductoPicker
+            value={producto}
+            onChange={(p) => {
+              setProducto(p);
+              setExito(null);
+            }}
+          />
+        ) : (
+          <Line tone="secondary">
+            Para buscar productos necesitas el permiso productos:ver. Elige el producto desde la pantalla de stock.
+          </Line>
+        )}
+        {producto ? (
+          <QueryState
+            isLoading={stockQ.isLoading}
+            error={stockQ.error}
+            onRetry={() => void stockQ.refetch()}
+          />
+        ) : null}
+        {stock ? (
+          <View style={{ gap: 6 }}>
+            <Divider />
+            <InfoRow label="Disponible" value={formatNumber(stock.disponible)} tone={estadoStock(stock).tone} bold />
+            <Line tone="secondary">
+              {`Actual: total ${formatNumber(stock.cantidad)} · reservado ${formatNumber(stock.reservada)} · disponible ${formatNumber(stock.disponible)}`}
+            </Line>
+          </View>
+        ) : null}
+      </SectionCard>
+
+      <SectionCard title={tipo === "ajuste" ? "Cantidad real contada" : "Cantidad"} icon="pin">
+        <Field
+          kind="int"
+          label={tipo === "ajuste" ? "Cantidad real" : "Cantidad"}
+          value={cantidadTxt}
+          onChange={(v) => {
+            setCantidadTxt(v);
             setExito(null);
           }}
         />
-      ) : (
-        <Line tone="secondary">
-          Para buscar productos necesitas el permiso productos:ver. Elige el producto desde la pantalla de stock.
-        </Line>
-      )}
-      {producto ? (
-        <QueryState
-          isLoading={stockQ.isLoading}
-          error={stockQ.error}
-          onRetry={() => void stockQ.refetch()}
+        {stock && listo ? (
+          <Line tone="secondary">{`Quedará en ${formatNumber(resultante)} unidad(es).`}</Line>
+        ) : null}
+        {error ? <Line tone="error">{error}</Line> : null}
+      </SectionCard>
+
+      <SectionCard title="Motivo" icon="notes">
+        <Chips
+          options={[{ value: "", label: "Sin motivo" }, ...MOTIVOS[tipo].map((m) => ({ value: m, label: m }))]}
+          value={motivo}
+          onChange={setMotivo}
         />
-      ) : null}
-      {stock ? (
-        <Line tone="secondary">
-          {`Actual: total ${formatNumber(stock.cantidad)} · reservado ${formatNumber(stock.reservada)} · disponible ${formatNumber(stock.disponible)}`}
-        </Line>
-      ) : null}
-
-      <Heading>{tipo === "ajuste" ? "Cantidad real contada" : "Cantidad"}</Heading>
-      <Field
-        kind="int"
-        label={tipo === "ajuste" ? "Cantidad real" : "Cantidad"}
-        value={cantidadTxt}
-        onChange={(v) => {
-          setCantidadTxt(v);
-          setExito(null);
-        }}
-      />
-      {stock && listo ? (
-        <Line tone="secondary">{`Quedará en ${formatNumber(resultante)} unidad(es).`}</Line>
-      ) : null}
-      {error ? <Line tone="error">{error}</Line> : null}
-
-      <Heading>Motivo</Heading>
-      <Chips
-        options={[{ value: "", label: "Sin motivo" }, ...MOTIVOS[tipo].map((m) => ({ value: m, label: m }))]}
-        value={motivo}
-        onChange={setMotivo}
-      />
-      <Field
-        label="Observaciones (opcional)"
-        value={detalle}
-        onChange={setDetalle}
-        multiline
-      />
+        <Field
+          label="Observaciones (opcional)"
+          value={detalle}
+          onChange={setDetalle}
+          multiline
+        />
+      </SectionCard>
 
       {mutation.error ? (
         <Line tone="error">

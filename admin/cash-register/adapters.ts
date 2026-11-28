@@ -11,6 +11,8 @@ export type CajaSesion = {
   id: string;
   usuarioId: string;
   usuarioNombre: string | null;
+  /** Caja principal del administrador: recibe el efectivo que entregan las demás. */
+  esPrincipal: boolean;
   sucursalId: string | null;
   sucursalNombre: string | null;
   almacenId: string | null;
@@ -173,6 +175,7 @@ function mapNums<T extends object>(raw: T | undefined | null): T {
 export function toCajaSesion(raw: CajaSesion): CajaSesion {
   return {
     ...raw,
+    esPrincipal: raw.esPrincipal === true,
     baseInicial: num(raw.baseInicial),
     efectivoEsperado: numOrNull(raw.efectivoEsperado),
     efectivoContado: numOrNull(raw.efectivoContado),
@@ -198,6 +201,23 @@ export function toCajaMovimiento(raw: CajaMovimiento): CajaMovimiento {
     esEfectivo: raw.esEfectivo === true,
     categoria: raw.categoria ?? null,
   };
+}
+
+/** Referencia de los movimientos de una entrega de efectivo entre cajas. */
+export const REFERENCIA_TRASPASO = "TRASPASO";
+
+/** Entrega entre cajas: RETIRO en la que entrega, INGRESO en la que recibe. */
+export function esTraspaso(m: Pick<CajaMovimiento, "referenciaTipo">) {
+  return m.referenciaTipo === REFERENCIA_TRASPASO;
+}
+
+/** Título de un movimiento: su tipo o, si es un traspaso, el sentido de la entrega. */
+export function tituloMovimiento(
+  m: Pick<CajaMovimiento, "tipo" | "referenciaTipo">,
+) {
+  if (esTraspaso(m))
+    return m.tipo === "INGRESO" ? "Recibido de otra caja" : "Entrega a otra caja";
+  return TIPO_MOVIMIENTO_LABEL[m.tipo] ?? m.tipo;
 }
 
 /** "Categoría: detalle", o solo el motivo si no hay categoría o el detalle la repite. */
@@ -250,6 +270,8 @@ export type AbrirCajaPayload = {
   baseInicial: number;
   almacenId?: string;
   observaciones?: string;
+  /** Solo administradores; una sola principal abierta por empresa. */
+  esPrincipal?: boolean;
 };
 
 export async function abrirCaja(body: AbrirCajaPayload) {
@@ -296,6 +318,45 @@ export async function anularMovimientoCaja(id: string) {
   return toCajaMovimiento(
     await apiFetch<CajaMovimiento>(`caja/movimientos/${id}`, {
       method: "DELETE",
+    }),
+  );
+}
+
+/** Caja abierta de la empresa a la que se puede entregar efectivo. */
+export type CajaAbierta = {
+  id: string;
+  usuarioId: string;
+  usuarioNombre: string | null;
+  esPrincipal: boolean;
+  sucursalNombre: string | null;
+  almacenNombre: string | null;
+  abiertaAt: string;
+};
+
+/** Cajas abiertas de la empresa (destinos de una entrega), la principal primero. */
+export async function fetchCajasAbiertas(): Promise<CajaAbierta[]> {
+  const data = await apiFetch<CajaAbierta[]>("caja/sesiones/abiertas");
+  return (Array.isArray(data) ? data : []).map((c) => ({
+    ...c,
+    usuarioNombre: c.usuarioNombre ?? null,
+    esPrincipal: c.esPrincipal === true,
+    sucursalNombre: c.sucursalNombre ?? null,
+    almacenNombre: c.almacenNombre ?? null,
+  }));
+}
+
+export type EntregarCajaPayload = {
+  destinoSesionId: string;
+  monto: number;
+  observaciones?: string;
+};
+
+/** Entrega efectivo de la caja `id` a otra caja abierta; devuelve la caja que entrega. */
+export async function entregarCaja(id: string, body: EntregarCajaPayload) {
+  return toConResumen(
+    await apiFetch<CajaSesionConResumen>(`caja/sesiones/${id}/entregar`, {
+      method: "POST",
+      body,
     }),
   );
 }

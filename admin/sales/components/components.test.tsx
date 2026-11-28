@@ -127,21 +127,21 @@ describe('VentaFooter', () => {
     const onCobrar = vi.fn();
     const onCredito = vi.fn();
     const view = render(
-      <VentaFooter c={c} bottomInset={0} footerLift={0} total={45000} submitErr="Falló" ventaPending={false}
+      <VentaFooter c={c} bottomInset={0} total={45000} submitErr="Falló" ventaPending={false}
         creditoPending={false} onCobrar={onCobrar} onCredito={onCredito} />,
     );
     expect(view.text()).toContain('$45.000');
     expect(view.text()).toContain('Falló');
-    view.press('Cobrar venta');
+    view.press('Registrar venta');
     view.press('Vender a crédito');
     expect(onCobrar).toHaveBeenCalled();
     expect(onCredito).toHaveBeenCalled();
 
     const pending = render(
-      <VentaFooter c={c} bottomInset={0} footerLift={0} total={1} submitErr={null} ventaPending
+      <VentaFooter c={c} bottomInset={0} total={1} submitErr={null} ventaPending
         creditoPending={false} onCobrar={vi.fn()} onCredito={vi.fn()} />,
     );
-    expect(pending.queryByText('Cobrar venta')).toBeNull();
+    expect(pending.queryByText('Registrar venta')).toBeNull();
     expect(pending.isDisabled('Vender a crédito')).toBe(true);
   });
 });
@@ -167,7 +167,8 @@ describe('WarehousePaymentPicker', () => {
   const alm = (id: string) => ({ id, codigo: id, nombre: `Bodega ${id}`, activo: true });
   it('con un almacén solo lo muestra; con varios permite elegir', () => {
     const one = render(<WarehousePaymentPicker almacenes={[alm('1')]} almacenId="1" hideMetodo tint="b" tintMuted="m" onAlmacen={vi.fn()} />);
-    expect(one.text()).toContain('Almacén: Bodega 1');
+    expect(one.text()).toContain('AlmacénBodega 1');
+    expect(one.queryAll((n) => n.type === 'Pressable')).toHaveLength(0);
 
     const onAlmacen = vi.fn();
     const many = render(<WarehousePaymentPicker almacenes={[alm('1'), alm('2')]} almacenId="1" hideMetodo tint="b" tintMuted="m" onAlmacen={onAlmacen} />);

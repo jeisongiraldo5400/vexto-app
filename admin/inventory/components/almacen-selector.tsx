@@ -1,5 +1,18 @@
-import { Chips, Line, QueryState } from "@/components/ui/kit";
+import { Chips, QueryState, useThemeColors } from "@/components/ui/kit";
+import { Spacing } from "@/constants/theme";
 import type { Almacen } from "@/core/types";
+import { MaterialIcons } from "@expo/vector-icons";
+import { Text, View } from "react-native";
+
+function Etiqueta({ children }: { children: string }) {
+  const c = useThemeColors();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <MaterialIcons name="warehouse" size={16} color={c.textSecondary} />
+      <Text style={{ color: c.textSecondary, fontSize: 14, fontWeight: "600" }}>{children}</Text>
+    </View>
+  );
+}
 
 /** Elige almacén solo si hay varios; con uno, lo muestra. */
 export function AlmacenSelector({
@@ -24,19 +37,17 @@ export function AlmacenSelector({
   const opciones = almacenes.filter((a) => a.id !== excluir);
   if (isLoading || error)
     return <QueryState isLoading={isLoading} error={error} onRetry={onRetry} />;
-  if (opciones.length === 0)
-    return <Line tone="secondary">No hay almacenes activos.</Line>;
+  if (opciones.length === 0) return <Etiqueta>No hay almacenes activos.</Etiqueta>;
   const actual = opciones.find((a) => a.id === value);
-  if (opciones.length === 1)
-    return <Line tone="secondary">{`${label}: ${opciones[0].nombre}`}</Line>;
+  if (opciones.length === 1) return <Etiqueta>{`${label}: ${opciones[0].nombre}`}</Etiqueta>;
   return (
-    <>
-      <Line tone="secondary">{`${label}: ${actual?.nombre ?? "Selecciona"}`}</Line>
+    <View style={{ gap: Spacing.sm }}>
+      <Etiqueta>{`${label}: ${actual?.nombre ?? "Selecciona"}`}</Etiqueta>
       <Chips
         options={opciones.map((a) => ({ value: a.id, label: a.nombre }))}
         value={value ?? ""}
         onChange={onChange}
       />
-    </>
+    </View>
   );
 }

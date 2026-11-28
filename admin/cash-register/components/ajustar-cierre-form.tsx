@@ -1,12 +1,14 @@
-import { ActionButton, Card, Field, Line } from "@/components/ui/kit";
+import { InfoRow } from "@/components/ui/design";
+import { ActionButton, Field, Line, useThemeColors } from "@/components/ui/kit";
+import { Radius, Spacing } from "@/constants/theme";
+import { View } from "react-native";
 import { formatCurrency } from "@/core/format";
 import { useActionRunner } from "@/core/query/use-action-runner";
 
 import type { CajaSesion } from "../adapters";
 import { etiquetaDiferencia } from "../cierre";
 import { CAJA_INVALIDATE, useAjustarCierreForm } from "../hooks";
-
-const TONO = { cuadrada: "success", sobrante: "warning", faltante: "error" } as const;
+import { DiferenciaBox } from "./diferencia-box";
 
 /**
  * Ajuste de un cierre por el supervisor: corrige el efectivo contado (el cajero lo
@@ -24,6 +26,7 @@ export function AjustarCierreForm({
   const form = useAjustarCierreForm(sesion.id, esperado);
   const { busy, run } = useActionRunner(CAJA_INVALIDATE);
   const ev = form.evaluacion;
+  const c = useThemeColors();
 
   const guardar = async () => {
     if (await run(form.submit)) onDone();
@@ -36,12 +39,22 @@ export function AjustarCierreForm({
         esperado no cambia y queda registro del valor original, de quién ajustó
         y por qué.
       </Line>
-      <Card>
-        <Line>{`Efectivo esperado: ${formatCurrency(esperado)}`}</Line>
-        <Line>
-          {`Contado registrado: ${formatCurrency(sesion.efectivoContado ?? 0)}`}
-        </Line>
-      </Card>
+      <View
+        style={{
+          gap: Spacing.sm,
+          padding: Spacing.md,
+          borderRadius: Radius.md,
+          borderWidth: 1,
+          borderStyle: "dashed",
+          borderColor: c.border,
+        }}
+      >
+        <InfoRow label="Efectivo esperado" value={formatCurrency(esperado)} />
+        <InfoRow
+          label="Contado registrado"
+          value={formatCurrency(sesion.efectivoContado ?? 0)}
+        />
+      </View>
       <Field
         label="Efectivo real contado"
         kind="money"
@@ -49,9 +62,7 @@ export function AjustarCierreForm({
         onChange={form.setContado}
       />
       {ev.diferencia != null && ev.tipo ? (
-        <Line bold tone={TONO[ev.tipo]}>
-          {`Nueva diferencia: ${etiquetaDiferencia(ev.diferencia)}`}
-        </Line>
+        <DiferenciaBox label="Nueva diferencia" diferencia={ev.diferencia} />
       ) : null}
       <Field
         label="Motivo del ajuste"

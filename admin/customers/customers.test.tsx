@@ -107,7 +107,7 @@ describe('ClientesListScreen', () => {
     const view = render(withQuery(<ClientesListScreen />));
     await waitFor(() => view.getByText('Ana Pérez'));
     view.getByText('CC 123');
-    view.press('Nuevo cliente');
+    view.press(view.getByProps({ accessibilityLabel: 'Nuevo cliente' }));
     expect(router.push).toHaveBeenLastCalledWith('/(app)/clientes/nuevo');
     view.press('Ana Pérez');
     expect(router.push).toHaveBeenLastCalledWith('/(app)/clientes/c1');
@@ -117,7 +117,7 @@ describe('ClientesListScreen', () => {
     signInAs(makeUser(['clientes:ver'], ['clientes']));
     const view = render(withQuery(<ClientesListScreen />));
     await waitFor(() => view.getByText('Ana Pérez'));
-    expect(view.queryByText('Nuevo cliente')).toBeNull();
+    expect(view.queryAll((x) => x.props.accessibilityLabel === 'Nuevo cliente')).toHaveLength(0);
     expect(() => view.press('Ana Pérez')).toThrow(/Sin onPress/);
   });
 });

@@ -6,6 +6,7 @@ import {
 } from '@/admin/sales/components/cliente-venta-section';
 import { CajaStatusBanner } from '@/admin/sales/components/caja-status-banner';
 import { CartLinesList, type CartLine } from '@/admin/sales/components/cart-lines-list';
+import { ProductoBuscador } from '@/admin/sales/components/producto-buscador';
 import { QuantityNumpadModal } from '@/admin/sales/components/quantity-numpad-modal';
 import { VentaFooter } from '@/admin/sales/components/venta-footer';
 import { VentaSuccessModal } from '@/admin/sales/components/venta-success-modal';
@@ -37,12 +38,12 @@ import type { Cliente, Producto, VentaResponse } from '@/core/types';
 import { getAlmacenPredeterminado } from '@/core/utils/almacen';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
+import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import * as Haptics from 'expo-haptics';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
@@ -53,6 +54,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function VentaScreen() {
   const insets = useSafeAreaInsets();
+  // El pie (total y botones) debe quedar por encima de la barra de pestañas flotante.
+  const tabBarSpace = useTabBarSpace(4);
   const scheme = useColorScheme();
   const c = Colors[scheme ?? 'light'];
   const queryClient = useQueryClient();
@@ -171,8 +174,10 @@ export default function VentaScreen() {
     [cart],
   );
 
+  // Con el teclado abierto (buscando un producto) el pie se oculta: así el buscador y sus
+  // resultados quedan a la vista. Al cerrarse vuelve sobre la barra de pestañas.
   const keyboardOpen = keyboardHeight > 0;
-  const footerLift = keyboardOpen ? Math.max(keyboardHeight - insets.bottom, 0) : 0;
+  const unidades = useMemo(() => cart.reduce((n, l) => n + l.cantidad, 0), [cart]);
 
   function abrirCobro() {
     setSubmitErr(null);
@@ -296,19 +301,25 @@ export default function VentaScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.screen, { backgroundColor: c.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={[styles.screen, { backgroundColor: c.background }]}>
       <View style={styles.body}>
         <ScrollView
           style={styles.scroll}
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
+          // iOS: deja desplazar el contenido por encima del teclado (sin levantar el pie).
+          automaticallyAdjustKeyboardInsets
           showsVerticalScrollIndicator={false}>
           <CajaStatusBanner status={caja} />
-          {metaErr ? <Text style={[styles.warn, { color: c.warning }]}>{metaErr}</Text> : null}
+          {metaErr ? (
+            <View style={[styles.warnBox, { backgroundColor: c.warning + '1A', borderColor: c.warning + '55' }]}>
+              <Text style={[styles.warn, { color: c.warning }]}>{metaErr}</Text>
+            </View>
+          ) : null}
 
-          <CartLinesList cart={cart} onChangeQty={setQty} onScanPress={openScanner} />
+          <ProductoBuscador onSeleccionar={openQuantityModal} onEscanear={openScanner} />
+
+          <CartLinesList cart={cart} onChangeQty={setQty} />
 
           <ClienteVentaSection
             modo={modoCliente}
@@ -321,7 +332,6 @@ export default function VentaScreen() {
             onPrimary={c.onPrimary}
           />
 
-          <Text style={[styles.sectionMeta, { color: c.text }]}>Almacén</Text>
           <WarehousePaymentPicker
             almacenes={almacenes}
             almacenId={almacenId}
@@ -332,17 +342,19 @@ export default function VentaScreen() {
           />
         </ScrollView>
 
-        <VentaFooter
-          c={c}
-          bottomInset={insets.bottom}
-          footerLift={footerLift}
-          total={totalEstimado}
-          submitErr={submitErr}
-          ventaPending={createVenta.isPending}
-          creditoPending={createCreditoVenta.isPending}
-          onCobrar={abrirCobro}
-          onCredito={abrirCredito}
-        />
+        {keyboardOpen ? null : (
+          <VentaFooter
+            c={c}
+            bottomInset={tabBarSpace}
+            total={totalEstimado}
+            unidades={unidades}
+            submitErr={submitErr}
+            ventaPending={createVenta.isPending}
+            creditoPending={createCreditoVenta.isPending}
+            onCobrar={abrirCobro}
+            onCredito={abrirCredito}
+          />
+        )}
       </View>
 
       <PagosVentaModal
@@ -398,7 +410,7 @@ export default function VentaScreen() {
         }}
         onCancel={() => setQtyModalProduct(null)}
       />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -406,9 +418,9 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   body: { flex: 1 },
   scroll: { flex: 1 },
-  scrollContent: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 16 },
+  scrollContent: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 24, gap: 16 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },
   muted: { fontSize: 16, paddingVertical: 8 },
-  warn: { marginTop: 8, fontSize: 14 },
-  sectionMeta: { fontSize: 14, fontWeight: '700', marginTop: 16, marginBottom: 8 },
+  warnBox: { borderWidth: 1, borderRadius: 12, padding: 12 },
+  warn: { fontSize: 14, fontWeight: '600', lineHeight: 20 },
 });

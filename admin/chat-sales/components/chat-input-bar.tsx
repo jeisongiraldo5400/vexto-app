@@ -22,6 +22,8 @@ export function ChatInputBar({ onSend, disabled, placeholder = 'Escribe aquí…
   const scheme = useColorScheme();
   const c = Colors[scheme ?? 'light'];
   const [text, setText] = useState('');
+  const [focused, setFocused] = useState(false);
+  const canSend = !disabled && !!text.trim();
 
   const handleSend = () => {
     const trimmed = text.trim();
@@ -45,10 +47,13 @@ export function ChatInputBar({ onSend, disabled, placeholder = 'Escribe aquí…
           styles.inputWrapper,
           {
             backgroundColor: c.inputBackground ?? c.card,
-            borderColor: c.border,
+            borderColor: focused ? c.tint : c.border,
           },
         ]}>
+        {numerico ? <MaterialIcons name="dialpad" size={18} color={c.textMuted} /> : null}
         <TextInput
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           style={[styles.input, { color: c.text }]}
           placeholder={placeholder}
           keyboardType={numerico ? 'number-pad' : 'default'}
@@ -64,16 +69,18 @@ export function ChatInputBar({ onSend, disabled, placeholder = 'Escribe aquí…
         />
       </View>
       <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Enviar"
         style={({ pressed }) => [
           styles.sendBtn,
           {
-            backgroundColor: c.tint,
-            opacity: disabled || !text.trim() || pressed ? 0.6 : 1,
+            backgroundColor: canSend ? c.tint : c.borderSubtle,
+            opacity: pressed ? 0.8 : 1,
           },
         ]}
         onPress={handleSend}
-        disabled={disabled || !text.trim()}>
-        <MaterialIcons name="send" size={20} color={c.onPrimary} />
+        disabled={!canSend}>
+        <MaterialIcons name="send" size={20} color={canSend ? c.onPrimary : c.textMuted} />
       </Pressable>
     </View>
   );
@@ -84,27 +91,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
     gap: 8,
   },
   inputWrapper: {
     flex: 1,
-    borderRadius: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 22,
     borderWidth: 1,
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    minHeight: 40,
-    justifyContent: 'center',
+    minHeight: 44,
   },
   input: {
+    flex: 1,
     fontSize: 15,
+    paddingVertical: 10,
     maxHeight: 80,
   },
   sendBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
   },

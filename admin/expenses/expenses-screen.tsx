@@ -1,27 +1,29 @@
 import { useSessionQueryEnabled } from "@/admin/auth/hooks/use-session-query-enabled";
+import { HeaderAction } from "@/components/ui/header-action";
 import { useAuthStore } from "@/admin/auth/store/auth-store";
 import { ChoiceField } from "@/admin/repairs/choice-field";
 import { apiFetch } from "@/core/http/api";
-import { MontoInput } from "@/components/ui/monto-input";
+import { EmptyState, SectionCard } from "@/components/ui/design";
+import {
+  ActionButton,
+  Field,
+  QueryState,
+  Screen,
+  Title,
+  useThemeColors,
+} from "@/components/ui/kit";
 import { newIdempotencyIntent, postIdempotent } from "@/core/http/idempotent";
-import { formatCurrency } from "@/core/format";
 import { canAccess } from "@/core/permissions";
 import { toLocalYmd } from "@/core/utils/date";
 import { formatMontoInput, parseMonto } from "@/core/utils/money";
-import { Colors } from "@/constants/theme";
-import { useColorScheme } from "@/hooks/use-color-scheme";
+import { Radius, Spacing } from "@/constants/theme";
+import { MaterialIcons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-  type ScrollViewInstance,
-} from "react-native";
+import { Alert, TextInput, View, type ScrollViewInstance } from "react-native";
+
+import { GastoCard } from "./components/gasto-card";
+import { GastosPager } from "./components/gastos-pager";
 
 type Expense = {
   id: string;
@@ -32,36 +34,8 @@ type Expense = {
   metodoPagoId?: string;
   observaciones?: string;
 };
-/** Botón del formulario de gastos (componente real: sus `onPress` son manejadores de evento). */
-function BotonGasto({
-  label,
-  onPress,
-  disabled,
-  color,
-}: {
-  label: string;
-  onPress: () => void;
-  disabled: boolean;
-  color: string;
-}) {
-  return (
-    <Pressable
-      disabled={disabled}
-      onPress={onPress}
-      style={{
-        padding: 14,
-        borderWidth: 1,
-        borderColor: color,
-        borderRadius: 8,
-      }}
-    >
-      <Text style={{ color }}>{label}</Text>
-    </Pressable>
-  );
-}
-
 export function ExpensesScreen() {
-  const c = Colors[useColorScheme() ?? "light"];
+  const c = useThemeColors();
   const user = useAuthStore((s) => s.user);
   const empresa = useAuthStore((s) => s.empresaId);
   const can = (p: string) => canAccess(user, "finanzas", p);
@@ -132,62 +106,98 @@ export function ExpensesScreen() {
       setBusy(false);
     }
   };
-  const field = (label: string, value: string, set: (v: string) => void) => (
-    <TextInput
-      placeholder={label}
-      accessibilityLabel={label}
-      placeholderTextColor={c.textSecondary}
-      value={value}
-      onChangeText={set}
-      style={{
-        color: c.text,
-        borderWidth: 1,
-        borderColor: c.cardBorder,
-        padding: 12,
-      }}
-    />
-  );
+  const guardar = () => {
+    const monto = parseMonto(amount);
+    if (
+      !concept.trim() ||
+      !Number.isFinite(monto) ||
+      monto <= 0 ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date)
+    ) {
+      Alert.alert("Revisa concepto, monto y fecha");
+      return;
+    }
+    const body = {
+      concepto: concept.trim(),
+      monto,
+      fecha: date,
+      categoriaId: category || undefined,
+      metodoPagoId: method || undefined,
+      observaciones: notes || undefined,
+    };
+    void run(() =>
+      editing
+        ? apiFetch(`gastos/${editing.id}`, {
+            method: "PUT",
+            body,
+          })
+        : postIdempotent("gastos", body, createIntent.current),
+    );
+  };
+  const eliminar = (e: Expense) =>
+    Alert.alert("Eliminar gasto", e.concepto, [
+      { text: "Cancelar", style: "cancel" },
+      {
+        text: "Eliminar",
+        style: "destructive",
+        onPress: () =>
+          void run(() => apiFetch(`gastos/${e.id}`, { method: "DELETE" })),
+      },
+    ]);
+  const categoriaNombre = (id?: string) =>
+    categories.data?.categorias.find((x) => x.id === id)?.nombre;
+  const metodoNombre = (id?: string) =>
+    methods.data?.find((x) => x.id === id)?.nombre;
+  const lista = q.data?.gastos ?? [];
+
   return (
-    <ScrollView
-      ref={scroll}
-      contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 70 }}
-    >
-      <Text style={{ color: c.text, fontSize: 24, fontWeight: "700" }}>
+    <Screen scrollRef={scroll}>
+      <Title subtitle="Registra y consulta los gastos de la empresa.">
         Gastos
-      </Text>
-      {field("Buscar", search, (v) => {
-        setSearch(v);
-        setPage(1);
-      })}
-      {can("gastos:crear") && (
-        <BotonGasto
-          label={"Nuevo gasto"}
-          onPress={() => open(null)}
-          disabled={busy}
-          color={c.tint}
+      </Title>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: Spacing.sm,
+          minHeight: 48,
+          paddingHorizontal: 14,
+          borderRadius: Radius.md,
+          borderWidth: 1,
+          borderColor: c.inputBorder,
+          backgroundColor: c.inputBackground,
+        }}
+      >
+        <MaterialIcons name="search" size={20} color={c.textMuted} />
+        <TextInput
+          placeholder="Buscar"
+          accessibilityLabel="Buscar"
+          placeholderTextColor={c.textMuted}
+          value={search}
+          onChangeText={(v) => {
+            setSearch(v);
+            setPage(1);
+          }}
+          style={{ flex: 1, color: c.text, fontSize: 16, paddingVertical: 12 }}
         />
+      </View>
+      {can("gastos:crear") && (
+        <HeaderAction label="Nuevo gasto" onPress={() => !busy && open(null)} />
       )}
       {editing !== undefined &&
         can(editing ? "gastos:editar" : "gastos:crear") && (
-          <>
-            <Text style={{ color: c.text, fontSize: 20 }}>
-              {editing ? "Editar" : "Nuevo"} gasto
-            </Text>
-            {field("Concepto", concept, setConcept)}
-            <MontoInput
-              placeholder="Monto"
-              accessibilityLabel="Monto"
-              placeholderTextColor={c.textSecondary}
+          <SectionCard
+            title={`${editing ? "Editar" : "Nuevo"} gasto`}
+            icon={editing ? "edit" : "add-circle-outline"}
+          >
+            <Field label="Concepto" value={concept} onChange={setConcept} />
+            <Field
+              label="Monto"
+              kind="money"
               value={amount}
-              onChangeText={setAmount}
-              style={{
-                color: c.text,
-                borderWidth: 1,
-                borderColor: c.cardBorder,
-                padding: 12,
-              }}
+              onChange={setAmount}
             />
-            {field("Fecha AAAA-MM-DD", date, setDate)}
+            <Field label="Fecha AAAA-MM-DD" value={date} onChange={setDate} />
             <ChoiceField
               label="Categoría"
               value={category}
@@ -200,125 +210,57 @@ export function ExpensesScreen() {
               onChange={setMethod}
               options={methods.data ?? []}
             />
-            {field("Observaciones", notes, setNotes)}
-            {
-              <BotonGasto
-                label={"Guardar"}
-                onPress={() => {
-                  const monto = parseMonto(amount);
-                  if (
-                    !concept.trim() ||
-                    !Number.isFinite(monto) ||
-                    monto <= 0 ||
-                    !/^\d{4}-\d{2}-\d{2}$/.test(date)
-                  ) {
-                    Alert.alert("Revisa concepto, monto y fecha");
-                    return;
-                  }
-                  const body = {
-                    concepto: concept.trim(),
-                    monto,
-                    fecha: date,
-                    categoriaId: category || undefined,
-                    metodoPagoId: method || undefined,
-                    observaciones: notes || undefined,
-                  };
-                  void run(() =>
-                    editing
-                      ? apiFetch(`gastos/${editing.id}`, {
-                          method: "PUT",
-                          body,
-                        })
-                      : postIdempotent("gastos", body, createIntent.current),
-                  );
-                }}
-                disabled={busy}
-                color={c.tint}
-              />
-            }
-            {
-              <BotonGasto
-                label={"Cancelar"}
-                onPress={() => setEditing(undefined)}
-                disabled={busy}
-                color={c.tint}
-              />
-            }
-          </>
+            <Field
+              label="Observaciones"
+              value={notes}
+              onChange={setNotes}
+              multiline
+            />
+            <ActionButton
+              label="Guardar"
+              variant="primary"
+              onPress={guardar}
+              disabled={busy}
+            />
+            <ActionButton
+              label="Cancelar"
+              onPress={() => setEditing(undefined)}
+              disabled={busy}
+            />
+          </SectionCard>
         )}
-      {q.isLoading && <ActivityIndicator />}
-      {q.isError && (
-        <BotonGasto
-          label={"Reintentar: " + q.error.message}
-          onPress={() => void q.refetch()}
-          disabled={busy}
-          color={c.tint}
+      <QueryState
+        isLoading={q.isLoading}
+        error={q.isError ? q.error : null}
+        onRetry={() => void q.refetch()}
+      />
+      {q.isSuccess && lista.length === 0 ? (
+        <EmptyState
+          icon="receipt-long"
+          title="No hay gastos"
+          subtitle={search ? "Prueba con otra búsqueda." : undefined}
         />
-      )}
-      {(q.data?.gastos ?? []).map((e) => (
-        <View
+      ) : null}
+      {lista.map((e) => (
+        <GastoCard
           key={e.id}
-          style={{
-            padding: 14,
-            gap: 10,
-            borderWidth: 1,
-            borderColor: c.cardBorder,
-            borderRadius: 8,
-          }}
-        >
-          <Text style={{ color: c.text }}>
-            {e.concepto} · {formatCurrency(Number(e.monto))} ·{" "}
-            {e.fecha?.slice(0, 10)}
-          </Text>
-          {can("gastos:editar") && (
-            <BotonGasto
-              label={"Editar"}
-              onPress={() => open(e)}
-              disabled={busy}
-              color={c.tint}
-            />
-          )}
-          {can("gastos:eliminar") && (
-            <BotonGasto
-              label={"Eliminar"}
-              onPress={() =>
-                Alert.alert("Eliminar gasto", e.concepto, [
-                  { text: "Cancelar", style: "cancel" },
-                  {
-                    text: "Eliminar",
-                    style: "destructive",
-                    onPress: () =>
-                      void run(() =>
-                        apiFetch(`gastos/${e.id}`, { method: "DELETE" }),
-                      ),
-                  },
-                ])
-              }
-              disabled={busy}
-              color={c.tint}
-            />
-          )}
-        </View>
+          concepto={e.concepto}
+          monto={Number(e.monto)}
+          fecha={e.fecha?.slice(0, 10)}
+          categoria={categoriaNombre(e.categoriaId)}
+          metodo={metodoNombre(e.metodoPagoId)}
+          observaciones={e.observaciones}
+          busy={busy}
+          onEditar={can("gastos:editar") ? () => open(e) : undefined}
+          onEliminar={can("gastos:eliminar") ? () => eliminar(e) : undefined}
+        />
       ))}
-      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-        {page > 1 && (
-          <BotonGasto
-            label={"Anterior"}
-            onPress={() => setPage(page - 1)}
-            disabled={busy}
-            color={c.tint}
-          />
-        )}
-        <Text style={{ color: c.text }}>Página {page}</Text>
-        {page * 20 < (q.data?.total ?? 0) && (
-          <BotonGasto
-            label={"Siguiente"}
-            onPress={() => setPage(page + 1)}
-            disabled={busy}
-            color={c.tint}
-          />
-        )}
-      </View>
-    </ScrollView>
+      <GastosPager
+        page={page}
+        hasNext={page * 20 < (q.data?.total ?? 0)}
+        busy={busy}
+        onChange={setPage}
+      />
+    </Screen>
   );
 }

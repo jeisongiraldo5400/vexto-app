@@ -5,7 +5,10 @@ import { useRepairResourcesQuery } from "./hooks";
 import { apiFetch } from "@/core/http/api";
 import { postIdempotent } from "@/core/http/idempotent";
 import { canAccess } from "@/core/permissions";
-import { Colors } from "@/constants/theme";
+import { SectionCard } from "@/components/ui/design";
+import { ActionButton, Title } from "@/components/ui/kit";
+import { Colors, Radius, Spacing } from "@/constants/theme";
+import { MaterialIcons } from "@expo/vector-icons";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useQueryClient } from "@tanstack/react-query";
 import { type Href, useRouter } from "expo-router";
@@ -17,7 +20,14 @@ import {
   ScrollView,
   Text,
   TextInput,
+  View,
 } from "react-native";
+
+const PRIORIDADES = [
+  { id: "NORMAL", nombre: "Normal" },
+  { id: "HIGH", nombre: "Alta" },
+  { id: "URGENT", nombre: "Urgente" },
+];
 
 export function RepairIntakeScreen() {
   const c = Colors[useColorScheme() ?? "light"];
@@ -58,125 +68,181 @@ export function RepairIntakeScreen() {
       setBusy(false);
     }
   };
-  if (q.isLoading) return <ActivityIndicator />;
+  const inputStyle = {
+    minHeight: 48,
+    color: c.text,
+    fontSize: 16,
+    borderWidth: 1,
+    borderColor: c.inputBorder,
+    backgroundColor: c.inputBackground,
+    borderRadius: Radius.md,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  };
+  if (q.isLoading)
+    return (
+      <View style={{ flex: 1, backgroundColor: c.background, paddingTop: 48 }}>
+        <ActivityIndicator color={c.tint} size="large" />
+      </View>
+    );
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }}>
-      <Text style={{ color: c.text, fontSize: 22, fontWeight: "700" }}>
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+      style={{ backgroundColor: c.background }}
+      contentContainerStyle={{ padding: Spacing.lg, gap: Spacing.md, paddingBottom: 110 }}
+    >
+      <Title subtitle="Registra el equipo del cliente y su estado al recibirlo.">
         Recibir equipo
-      </Text>
+      </Title>
       {q.isError && (
-        <Pressable onPress={() => void q.refetch()}>
-          <Text style={{ color: c.error }}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void q.refetch()}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            padding: Spacing.md,
+            borderRadius: Radius.md,
+            backgroundColor: c.error + "1F",
+          }}
+        >
+          <MaterialIcons name="error-outline" size={20} color={c.error} />
+          <Text style={{ color: c.error, fontWeight: "600", flex: 1 }}>
             No se cargaron catálogos. Reintentar
           </Text>
         </Pressable>
       )}
-      {canAccess(user, "clientes", "clientes:crear") && (
-        <Pressable onPress={() => setNewClient(true)}>
-          <Text style={{ color: c.tint }}>Nuevo cliente</Text>
-        </Pressable>
-      )}
-      <ChoiceField
-        label="Cliente"
-        value={client}
-        onChange={(v) => {
-          setClient(v);
-          setDevice("");
-        }}
-        options={q.data?.clientes ?? []}
-      />
-      <ChoiceField
-        label="Equipo"
-        value={device}
-        onChange={setDevice}
-        options={(q.data?.equipos ?? [])
-          .filter((d) => d.customer_id === client)
-          .map((d) => ({
-            id: d.id,
-            nombre: d.imei ?? d.serial_number ?? d.id,
-          }))}
-      />
-      {canAccess(user, "reparaciones", "equipos:crear") && (
-        <>
-          <ChoiceField
-            label="Tipo para equipo nuevo"
-            value={type}
-            onChange={setType}
-            options={q.data?.tipos ?? []}
-          />
-          <TextInput
-            placeholder="IMEI / serial"
-            placeholderTextColor={c.textSecondary}
-            value={serial}
-            onChangeText={setSerial}
-            style={{
-              color: c.text,
-              borderWidth: 1,
-              borderColor: c.cardBorder,
-              padding: 12,
-            }}
-          />
-          <Pressable
-            disabled={busy || !client || !type}
-            onPress={() =>
-              void run(async () => {
-                const d = await apiFetch<{ id: string }>("equipos", {
-                  method: "POST",
-                  body: {
-                    customerId: client,
-                    deviceTypeId: type,
-                    serialNumber: serial || undefined,
-                  },
-                });
-                setDevice(d.id);
-                await q.refetch();
-              })
-            }
-          >
-            <Text style={{ color: c.tint }}>Registrar equipo</Text>
-          </Pressable>
-        </>
-      )}
-      <ChoiceField
-        label="Prioridad"
-        value={priority}
-        onChange={setPriority}
-        options={["NORMAL", "HIGH", "URGENT"].map((id) => ({ id, nombre: id }))}
-      />
-      <TextInput
-        placeholder="Problema reportado"
-        placeholderTextColor={c.textSecondary}
-        multiline
-        value={issue}
-        onChangeText={setIssue}
-        style={{
-          color: c.text,
-          borderWidth: 1,
-          borderColor: c.cardBorder,
-          padding: 12,
-        }}
-      />
-      {checklist.map((item, index) => (
+      <SectionCard
+        title="Cliente y equipo"
+        icon="person"
+        right={
+          canAccess(user, "clientes", "clientes:crear") ? (
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={() => setNewClient(true)}
+              style={{ flexDirection: "row", alignItems: "center", gap: 2 }}
+            >
+              <MaterialIcons name="person-add" size={18} color={c.tint} />
+              <Text style={{ color: c.tint, fontWeight: "700" }}>Nuevo cliente</Text>
+            </Pressable>
+          ) : undefined
+        }
+      >
         <ChoiceField
-          key={item.label}
-          label={item.label}
-          value={item.result}
-          onChange={(value) =>
-            setChecklist(
-              checklist.map((c, i) =>
-                i === index ? { ...c, result: value } : c,
-              ),
-            )
-          }
-          options={[
-            { id: "OK", nombre: "Correcto" },
-            { id: "DAMAGED", nombre: "Dañado" },
-            { id: "NOT_TESTED", nombre: "No probado" },
-            { id: "NOT_APPLICABLE", nombre: "No aplica" },
-          ]}
+          label="Cliente"
+          value={client}
+          onChange={(v) => {
+            setClient(v);
+            setDevice("");
+          }}
+          options={q.data?.clientes ?? []}
         />
-      ))}
-      <Pressable
+        <ChoiceField
+          label="Equipo"
+          value={device}
+          onChange={setDevice}
+          options={(q.data?.equipos ?? [])
+            .filter((d) => d.customer_id === client)
+            .map((d) => ({
+              id: d.id,
+              nombre: d.imei ?? d.serial_number ?? d.id,
+            }))}
+        />
+        {canAccess(user, "reparaciones", "equipos:crear") && (
+          <>
+            <ChoiceField
+              label="Tipo para equipo nuevo"
+              value={type}
+              onChange={setType}
+              options={q.data?.tipos ?? []}
+            />
+            <TextInput
+              placeholder="IMEI / serial"
+              placeholderTextColor={c.textSecondary}
+              value={serial}
+              onChangeText={setSerial}
+              style={inputStyle}
+            />
+            <Pressable
+              accessibilityRole="button"
+              style={{
+                minHeight: 48,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 6,
+                borderRadius: Radius.md,
+                borderWidth: 1.5,
+                borderColor: c.tint,
+                opacity: busy || !client || !type ? 0.5 : 1,
+              }}
+              disabled={busy || !client || !type}
+              onPress={() =>
+                void run(async () => {
+                  const d = await apiFetch<{ id: string }>("equipos", {
+                    method: "POST",
+                    body: {
+                      customerId: client,
+                      deviceTypeId: type,
+                      serialNumber: serial || undefined,
+                    },
+                  });
+                  setDevice(d.id);
+                  await q.refetch();
+                })
+              }
+            >
+              <MaterialIcons name="add-circle-outline" size={18} color={c.tint} />
+              <Text style={{ color: c.tint, fontWeight: "700" }}>Registrar equipo</Text>
+            </Pressable>
+          </>
+        )}
+      </SectionCard>
+      <SectionCard title="Problema reportado" icon="report-problem">
+        <ChoiceField
+          label="Prioridad"
+          value={priority}
+          onChange={setPriority}
+          options={PRIORIDADES}
+        />
+        <TextInput
+          placeholder="Problema reportado"
+          placeholderTextColor={c.textSecondary}
+          multiline
+          value={issue}
+          onChangeText={setIssue}
+          style={{ ...inputStyle, minHeight: 96, textAlignVertical: "top" }}
+        />
+      </SectionCard>
+      <SectionCard title="Checklist de recepción" icon="fact-check">
+        {checklist.map((item, index) => (
+          <ChoiceField
+            key={item.label}
+            label={item.label}
+            value={item.result}
+            onChange={(value) =>
+              setChecklist(
+                checklist.map((c, i) =>
+                  i === index ? { ...c, result: value } : c,
+                ),
+              )
+            }
+            options={[
+              { id: "OK", nombre: "Correcto" },
+              { id: "DAMAGED", nombre: "Dañado" },
+              { id: "NOT_TESTED", nombre: "No probado" },
+              { id: "NOT_APPLICABLE", nombre: "No aplica" },
+            ]}
+          />
+        ))}
+      </SectionCard>
+      <ActionButton
+        variant="primary"
+        label={busy ? "Guardando…" : "Recibir equipo"}
         disabled={busy || !client || !device || !issue.trim()}
         onPress={() =>
           void run(async () => {
@@ -191,12 +257,7 @@ export function RepairIntakeScreen() {
             router.replace(`/(app)/reparacion/${order.id}` as Href);
           })
         }
-        style={{ padding: 16, backgroundColor: c.tint, borderRadius: 8 }}
-      >
-        <Text style={{ color: c.onPrimary }}>
-          {busy ? "Guardando…" : "Recibir equipo"}
-        </Text>
-      </Pressable>
+      />
       <NuevoClienteModal
         visible={newClient}
         tint={c.tint}

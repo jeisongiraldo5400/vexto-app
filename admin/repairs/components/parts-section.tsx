@@ -1,15 +1,18 @@
 import { partAction } from "@/admin/repairs/adapters";
 import { ChoiceField } from "@/admin/repairs/choice-field";
 import type { PartForm } from "@/admin/repairs/hooks";
+import { Badge, Divider, SectionCard } from "@/components/ui/design";
 import { View } from "react-native";
 import {
   RButton,
   RField,
-  RHeading,
+  RItem,
+  RSubheading,
   RText,
   useRepairDetailCtx,
   type SectionProps,
 } from "./repair-ui";
+import { miscLabel, miscTone } from "./repair-status";
 
 /** Reserva, consumo y devolución de repuestos. */
 export function PartsSection({
@@ -20,11 +23,16 @@ export function PartsSection({
 }: SectionProps & { form: PartForm }) {
   const { can } = useRepairDetailCtx();
   if (!can("inventario:editar", "inventario")) return null;
+  const parts = o.partes ?? [];
+  const editable = can("reparaciones:editar") && !closed;
   return (
-    <>
-      <RHeading>Repuestos</RHeading>
-      {can("reparaciones:editar") && !closed && (
+    <SectionCard title="Repuestos" icon="memory">
+      {parts.length === 0 && !editable ? (
+        <RText tone="secondary">Sin repuestos reservados.</RText>
+      ) : null}
+      {editable && (
         <>
+          <RSubheading>Reservar repuesto</RSubheading>
           <ChoiceField
             label="Producto"
             value={form.product}
@@ -45,14 +53,25 @@ export function PartsSection({
           />
           <RButton
             label="Reservar"
+            variant="primary"
             action={form.reserve}
             disabled={form.invalid}
           />
+          {parts.length > 0 ? <Divider /> : null}
         </>
       )}
-      {(o.partes ?? []).map((p) => (
-        <View key={p.id} style={{ gap: 8 }}>
-          <RText>{`${p.status} · ${p.quantity}`}</RText>
+      {parts.map((p) => (
+        <RItem key={p.id}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <RText bold>{`${Number(p.quantity)} unidad(es)`}</RText>
+            <Badge label={miscLabel(p.status)} tone={miscTone(p.status)} />
+          </View>
           {can("reparaciones:editar") && (
             <>
               {p.status === "RESERVED" && !closed && (
@@ -64,6 +83,7 @@ export function PartsSection({
               {p.status !== "RETURNED" && (
                 <RButton
                   label="Devolver"
+                  variant="danger"
                   action={() => partAction(p.id, "devolver")}
                   confirm={{
                     title: "Devolver repuesto",
@@ -73,8 +93,8 @@ export function PartsSection({
               )}
             </>
           )}
-        </View>
+        </RItem>
       ))}
-    </>
+    </SectionCard>
   );
 }

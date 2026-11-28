@@ -1,10 +1,16 @@
 import { formatFechaHora } from "@/admin/cash-register/adapters";
-import { Card, Line } from "@/components/ui/kit";
+import { ListCard, type Tone } from "@/components/ui/design";
 import { formatCurrency } from "@/core/format";
 
 import { estadoVentaLabel, metodosPagoTexto, type Venta } from "../adapters";
 
-/** Fila del historial: factura, estado, fecha, cliente, total y métodos de pago. */
+function tono(v: Venta): Tone {
+  if (v.estado === "cancelada") return "error";
+  if (v.esCredito || (v.saldoPendiente ?? 0) > 0) return "warning";
+  return "success";
+}
+
+/** Fila del historial: factura, cliente, fecha, métodos de pago, total y estado. */
 export function VentaRow({
   venta: v,
   onPress,
@@ -12,16 +18,19 @@ export function VentaRow({
   venta: Venta;
   onPress: () => void;
 }) {
-  const anulada = v.estado === "cancelada";
+  const t = tono(v);
   return (
-    <Card label={`Venta ${v.numeroFactura}`} onPress={onPress}>
-      <Line bold tone={anulada ? "error" : "text"}>
-        {`${v.numeroFactura} · ${estadoVentaLabel(v)}`}
-      </Line>
-      <Line tone="secondary">
-        {`${formatFechaHora(v.fecha)} · ${v.clienteNombre || "Sin cliente"}`}
-      </Line>
-      <Line>{`Total ${formatCurrency(v.total)} · ${metodosPagoTexto(v)}`}</Line>
-    </Card>
+    <ListCard
+      label={`Venta ${v.numeroFactura}`}
+      onPress={onPress}
+      icon={t === "error" ? "block" : "receipt-long"}
+      tone={t === "error" ? "error" : "brand"}
+      title={v.numeroFactura}
+      subtitle={v.clienteNombre || "Sin cliente"}
+      meta={`${formatFechaHora(v.fecha)} · ${metodosPagoTexto(v)}`}
+      amount={formatCurrency(v.total)}
+      badge={estadoVentaLabel(v)}
+      badgeTone={t}
+    />
   );
 }
