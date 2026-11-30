@@ -46,6 +46,7 @@ function Stat({ label, value }: { label: string; value: number }) {
 /** Arqueo: cuadre del efectivo, totales por método, cobros por origen y conteos. */
 export function ResumenCaja({ resumen: r }: { resumen: CajaResumen }) {
   const e = r.efectivo;
+  const egresos = e.gastos + e.compras;
   return (
     <>
       <SectionCard title="Efectivo en caja" icon="payments">
@@ -61,6 +62,16 @@ export function ResumenCaja({ resumen: r }: { resumen: CajaResumen }) {
           tone={e.ingresos > 0 ? "success" : undefined}
         />
         <InfoRow
+          label="Gastos y compras"
+          value={menos(egresos)}
+          tone={egresos > 0 ? "error" : undefined}
+        />
+        {e.gastos > 0 && e.compras > 0 ? (
+          <Line tone="secondary">
+            {`Gastos ${formatCurrency(e.gastos)} · Compras ${formatCurrency(e.compras)}`}
+          </Line>
+        ) : null}
+        <InfoRow
           label="Retiros"
           value={menos(e.retiros)}
           tone={e.retiros > 0 ? "error" : undefined}
@@ -70,14 +81,6 @@ export function ResumenCaja({ resumen: r }: { resumen: CajaResumen }) {
           value={menos(e.reembolsos)}
           tone={e.reembolsos > 0 ? "error" : undefined}
         />
-        <InfoRow
-          label="Gastos"
-          value={menos(e.gastos)}
-          tone={e.gastos > 0 ? "error" : undefined}
-        />
-        {e.compras > 0 ? (
-          <InfoRow label="Compras" value={menos(e.compras)} tone="error" />
-        ) : null}
         <Divider />
         <InfoRow
           label="Efectivo esperado"
@@ -121,7 +124,7 @@ export function ResumenCaja({ resumen: r }: { resumen: CajaResumen }) {
                 <Line tone="secondary">{`Cobros: ${formatCurrency(m.cobros)} (${m.cantidadCobros})`}</Line>
                 {m.ingresos || m.retiros || m.reembolsos || m.egresos ? (
                   <Line tone="secondary">
-                    {`Ingresos ${formatCurrency(m.ingresos)} · Retiros ${formatCurrency(m.retiros)} · Reembolsos ${formatCurrency(m.reembolsos)} · Egresos ${formatCurrency(m.egresos)}`}
+                    {`Ingresos ${formatCurrency(m.ingresos)} · Retiros ${formatCurrency(m.retiros)} · Reembolsos ${formatCurrency(m.reembolsos)} · Gastos y compras ${formatCurrency(m.egresos)}`}
                   </Line>
                 ) : null}
               </View>

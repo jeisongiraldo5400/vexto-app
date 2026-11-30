@@ -20,6 +20,7 @@ import { makeUser, signInAs, withQuery } from "@/test-utils/fixtures";
 import { render, textOf, waitFor } from "@/test-utils/renderer";
 
 import {
+  anularEgresoCaja,
   fetchCajaActual,
   fetchCajaAlertas,
   fetchCajaCategorias,
@@ -33,6 +34,11 @@ import { CajaCerrarScreen } from "./caja-cerrar-screen";
 import { CajaDetailScreen } from "./caja-detail-screen";
 import { CajaHistorialScreen } from "./caja-historial-screen";
 import { CajaScreen } from "./caja-screen";
+import {
+  avisoMovimientoRegistrado,
+  mensajeErrorAnularEgreso,
+  notaRegistraComo,
+} from "./movimiento";
 import { buildTicketCajaHtml, compartirTicketCaja } from "./ticket";
 
 const { apiFetch, fetchEmpresas } = vi.hoisted(() => ({
@@ -257,7 +263,7 @@ describe("pantalla de caja", () => {
     hasRow(view, "Efectivo esperado", "$520.000");
     view.getByText("Nequi");
     view.getByText("Cobros: $80.000 (1)");
-    view.getByProps({ accessibilityLabel: "Gasto · $15.000" });
+    view.getByProps({ accessibilityLabel: "Gasto · Papelería · $15.000" });
     view.getByProps({ accessibilityLabel: "Ingreso · $7.000 · Anulado" });
     // Solo el ingreso propio vigente es anulable (no el retiro ajeno, el reembolso ni el anulado).
     expect(view.queryAllByText(/^Anular /)).toHaveLength(1);
@@ -276,16 +282,17 @@ describe("pantalla de caja", () => {
     actual = { sesion: sesionAbierta, resumen };
     const view = render(withQuery(<CajaScreen />));
     await waitFor(() => view.getByText("Registrar ingreso"));
-    // El chip del formulario (los movimientos listados también dicen "Retiro").
-    view.press(view.queryAllByText("Retiro").at(-1)!);
+    view.press("Gasto o retiro");
     view.changeText({ placeholder: "Monto del movimiento" }, "50.000");
     // Sin categoría no se puede registrar.
-    expect(view.isDisabled("Registrar retiro")).toBe(true);
+    expect(view.isDisabled("Registrar gasto o retiro")).toBe(true);
     view.press("Categoría: Seleccionar");
     await waitFor(() => view.getByText("Pago de servicios"));
     view.getByText("Otro (escribir cuál)");
     view.press(view.queryAllByText("Consignación").at(-1)!);
     view.getByText("Categoría: Consignación");
+    // Un retiro simple no pasa por Finanzas.
+    expect(view.queryByText(/Se registrará como/)).toBeNull();
     expect(view.isDisabled("Registrar retiro")).toBe(false);
     view.press("Registrar retiro");
     expect(vi.mocked(Alert.alert).mock.calls.at(-1)![1]).toBe(
@@ -333,8 +340,7 @@ describe("pantalla de caja", () => {
     actual = { sesion: sesionAbierta, resumen };
     const view = render(withQuery(<CajaScreen />));
     await waitFor(() => view.getByText("No fue en efectivo"));
-    // El chip del formulario (los movimientos listados también dicen "Retiro").
-    view.press(view.queryAllByText("Retiro").at(-1)!);
+    view.press("Gasto o retiro");
     view.changeText({ placeholder: "Monto del movimiento" }, "10.000");
     view.press("Categoría: Seleccionar");
     await waitFor(() => view.getByText("Pago de servicios"));
@@ -345,14 +351,15 @@ describe("pantalla de caja", () => {
       "onValueChange",
       true,
     );
-    expect(view.isDisabled("Registrar retiro")).toBe(true);
+    expect(view.isDisabled("Registrar gasto")).toBe(true);
+    view.getByText("Se registrará como gasto en Finanzas, pagado con el medio elegido.");
     view.press("Medio: Seleccionar");
     await waitFor(() => view.getByText("Nequi"));
     expect(view.queryByText("Crédito")).toBeNull();
     expect(view.queryByText("Separado")).toBeNull();
     expect(view.queryByText("Cheque")).toBeNull();
     view.press(view.queryAllByText("Nequi").at(-1)!);
-    view.press("Registrar retiro");
+    view.press("Registrar gasto");
     confirmLast();
     await waitFor(() =>
       expect(apiFetch).toHaveBeenCalledWith("caja/movimientos", {
@@ -372,8 +379,7 @@ describe("pantalla de caja", () => {
     actual = { sesion: sesionAbierta, resumen };
     const view = render(withQuery(<CajaScreen />));
     await waitFor(() => view.getByText("Registrar ingreso"));
-    // El chip del formulario (los movimientos listados también dicen "Retiro").
-    view.press(view.queryAllByText("Retiro").at(-1)!);
+    view.press("Gasto o retiro");
     view.changeText({ placeholder: "Monto del movimiento" }, "900.000");
     view.press("Categoría: Seleccionar");
     await waitFor(() => view.getByText("Pago de servicios"));
@@ -752,5 +758,246 @@ describe("comprobante de cierre", () => {
     });
     expect(Print.printAsync).toHaveBeenCalled();
     expect(Sharing.shareAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe("gastos y compras desde la caja (Finanzas)", () => {
+  const egresos = [
+    { id: "g1", tipo: "GASTO", concepto: "Papelería", metodoPagoId: "cash", metodoPagoNombre: "Efectivo", esEfectivo: true, monto: "15000.00", createdAt: "2026-11-12T16:00:00.000Z" },
+    { id: "c1", tipo: "COMPRA", concepto: "Cables USB", metodoPagoId: "cash", metodoPagoNombre: "Efectivo", esEfectivo: true, monto: 5000, createdAt: "2026-11-12T16:30:00.000Z" },
+  ];
+  const conEgresos = {
+    ...resumen,
+    efectivo: { ...resumen.efectivo, gastos: 15000, compras: 5000, esperado: 500000 },
+    egresos,
+  };
+  /** Respuesta de POST caja/movimientos con la forma de movimiento que devuelve el backend. */
+  const respondeMovimiento = (extra: Record<string, unknown>) => {
+    const base = apiFetch.getMockImplementation()!;
+    apiFetch.mockImplementation(async (path: string, init?: unknown) =>
+      path === "caja/movimientos"
+        ? { ...resumen.movimientos[0], id: "x1", tipo: "RETIRO", ...extra }
+        : base(path, init),
+    );
+  };
+  /** Elige "Gasto o retiro", monto y la categoría indicada. */
+  const prepararRetiro = async (
+    view: ReturnType<typeof render>,
+    categoria: string,
+  ) => {
+    await waitFor(() => view.getByText("Gasto o retiro"));
+    view.press("Gasto o retiro");
+    view.changeText({ placeholder: "Monto del movimiento" }, "12.000");
+    view.press("Categoría: Seleccionar");
+    await waitFor(() => view.getByText("Pago a proveedor"));
+    view.press(view.queryAllByText(categoria).at(-1)!);
+  };
+
+  it("categorías de retiro traen registraComo normalizado; los ingresos nunca", async () => {
+    const base = apiFetch.getMockImplementation()!;
+    apiFetch.mockImplementation(async (path: string, init?: unknown) =>
+      path === "caja/categorias?tipo=RETIRO"
+        ? [...categoriasRetiro, { id: "cr4", tipo: "RETIRO", nombre: "Raro", activo: true, orden: 4, registraComo: "OTRA" }]
+        : path === "caja/categorias?tipo=INGRESO"
+          ? [{ ...categoriasIngreso[0], registraComo: "GASTO" }]
+          : base(path, init),
+    );
+    const retiro = await fetchCajaCategorias("RETIRO");
+    expect(apiFetch).toHaveBeenLastCalledWith("caja/categorias?tipo=RETIRO");
+    expect(retiro.map((c) => [c.nombre, c.registraComo])).toEqual([
+      ["Pago de servicios", "GASTO"],
+      ["Consignación", null],
+      ["Pago a proveedor", "COMPRA"],
+      ["Raro", null],
+    ]);
+    expect((await fetchCajaCategorias("INGRESO"))[0].registraComo).toBeNull();
+  });
+
+  it("anular egreso: DELETE caja/egresos/gasto|compra/:id", async () => {
+    apiFetch.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined);
+    await anularEgresoCaja("GASTO", "g1");
+    expect(apiFetch).toHaveBeenLastCalledWith("caja/egresos/gasto/g1", { method: "DELETE" });
+    await anularEgresoCaja("COMPRA", "c1");
+    expect(apiFetch).toHaveBeenLastCalledWith("caja/egresos/compra/c1", { method: "DELETE" });
+  });
+
+  it("textos: aviso de éxito según referenciaTipo, nota y errores al anular", () => {
+    expect(avisoMovimientoRegistrado({ tipo: "RETIRO", referenciaTipo: "GASTO" })).toBe("Gasto registrado");
+    expect(avisoMovimientoRegistrado({ tipo: "RETIRO", referenciaTipo: "COMPRA" })).toBe("Compra registrada");
+    expect(avisoMovimientoRegistrado({ tipo: "RETIRO", referenciaTipo: null })).toBe("Retiro registrado");
+    expect(avisoMovimientoRegistrado({ tipo: "INGRESO", referenciaTipo: null })).toBe("Ingreso registrado");
+    expect(notaRegistraComo(null, false)).toBeNull();
+    expect(notaRegistraComo("COMPRA", false)).toBe("Se registrará como compra en Finanzas y se resta del efectivo.");
+    const err = (status: number, code: string) => new ApiError(status, "x", { code });
+    expect(mensajeErrorAnularEgreso(err(403, "CAJA_SESION_AJENA"), "COMPRA")).toBe(
+      "Solo quien registró esta compra puede anularla desde la caja.",
+    );
+    expect(mensajeErrorAnularEgreso(err(409, "CAJA_SESION_NO_ABIERTA"), "GASTO")).toBe(
+      "La caja ya está cerrada: este gasto solo se puede corregir desde Finanzas.",
+    );
+    expect(mensajeErrorAnularEgreso(err(404, "CAJA_EGRESO_NO_ENCONTRADO"), "GASTO")).toMatch(/^No se encontró este gasto/);
+    expect(mensajeErrorAnularEgreso(err(500, "OTRO"), "GASTO")).toBeNull();
+    expect(mensajeErrorAnularEgreso(new Error("red"), "GASTO")).toBeNull();
+  });
+
+  it("la nota de Finanzas cambia con la categoría elegida", async () => {
+    actual = { sesion: sesionAbierta, resumen };
+    const view = render(withQuery(<CajaScreen />));
+    await prepararRetiro(view, "Pago de servicios");
+    view.getByText("Se registrará como gasto en Finanzas y se resta del efectivo.");
+    view.getByText("Registrar gasto");
+    view.press("Categoría: Pago de servicios");
+    await waitFor(() => view.getByText("Pago a proveedor"));
+    view.press(view.queryAllByText("Pago a proveedor").at(-1)!);
+    view.getByText("Se registrará como compra en Finanzas y se resta del efectivo.");
+    view.getByText("Registrar compra");
+    view.press("Categoría: Pago a proveedor");
+    await waitFor(() => view.getByText("Consignación"));
+    view.press(view.queryAllByText("Consignación").at(-1)!);
+    expect(view.queryByText(/Se registrará como/)).toBeNull();
+    view.getByText("Registrar retiro");
+    // Los ingresos nunca pasan por Finanzas.
+    // El chip del formulario (los movimientos listados también dicen "Ingreso").
+    view.press(view.queryAllByText("Ingreso").at(-1)!);
+    view.getByText("Registrar ingreso");
+    expect(view.queryByText(/Se registrará como/)).toBeNull();
+  });
+
+  it("gasto: confirma, envía la categoría y muestra \"Gasto registrado\"", async () => {
+    actual = { sesion: sesionAbierta, resumen };
+    respondeMovimiento({ referenciaTipo: "GASTO", referenciaId: "x1" });
+    const view = render(withQuery(<CajaScreen />));
+    await prepararRetiro(view, "Pago de servicios");
+    view.press("Registrar gasto");
+    expect(vi.mocked(Alert.alert).mock.calls.at(-1)![1]).toBe(
+      "¿Registrar un gasto de $12.000 (Pago de servicios)?",
+    );
+    confirmLast();
+    await waitFor(() => view.getByText("Gasto registrado"));
+    expect(apiFetch).toHaveBeenCalledWith("caja/movimientos", {
+      method: "POST",
+      body: { tipo: "RETIRO", monto: 12000, categoria: "Pago de servicios" },
+    });
+    // Al empezar otro registro el aviso desaparece.
+    view.changeText({ placeholder: "Monto del movimiento" }, "1.000");
+    expect(view.queryByText("Gasto registrado")).toBeNull();
+  });
+
+  it("compra: \"una compra\" y \"Compra registrada\"; retiro simple: \"Retiro registrado\"", async () => {
+    actual = { sesion: sesionAbierta, resumen };
+    respondeMovimiento({ referenciaTipo: "COMPRA", referenciaId: "x1" });
+    const view = render(withQuery(<CajaScreen />));
+    await prepararRetiro(view, "Pago a proveedor");
+    view.press("Registrar compra");
+    expect(vi.mocked(Alert.alert).mock.calls.at(-1)![1]).toBe(
+      "¿Registrar una compra de $12.000 (Pago a proveedor)?",
+    );
+    confirmLast();
+    await waitFor(() => view.getByText("Compra registrada"));
+
+    respondeMovimiento({ referenciaTipo: null });
+    view.changeText({ placeholder: "Monto del movimiento" }, "3.000");
+    view.press("Categoría: Seleccionar");
+    await waitFor(() => view.getByText("Consignación"));
+    view.press(view.queryAllByText("Consignación").at(-1)!);
+    view.press("Registrar retiro");
+    confirmLast();
+    await waitFor(() => view.getByText("Retiro registrado"));
+  });
+
+  it("tarjeta de gastos y compras: concepto, método, etiqueta y anular cada uno", async () => {
+    actual = { sesion: sesionAbierta, resumen: conEgresos };
+    const view = render(withQuery(<CajaScreen />));
+    await waitFor(() => view.getByText("Cables USB"));
+    view.getByProps({ accessibilityLabel: "Gasto · Papelería · $15.000" });
+    view.getByProps({ accessibilityLabel: "Compra · Cables USB · $5.000" });
+    view.getByText("Compra");
+    expect(view.queryAllByText("Anular")).toHaveLength(2);
+
+    view.press(view.queryAllByText("Anular")[0]);
+    expect(vi.mocked(Alert.alert).mock.calls.at(-1)![0]).toBe("Anular gasto");
+    expect(vi.mocked(Alert.alert).mock.calls.at(-1)![1]).toBe(
+      "¿Anular este gasto de $15.000 (Papelería)? Se elimina de Finanzas y su monto vuelve al efectivo esperado.",
+    );
+    confirmLast();
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith("caja/egresos/gasto/g1", { method: "DELETE" }),
+    );
+    // Se refresca el arqueo.
+    await waitFor(() =>
+      expect(apiFetch.mock.calls.filter(([p]) => p === "caja/sesion-actual").length).toBeGreaterThan(1),
+    );
+
+    view.press(view.queryAllByText("Anular")[1]);
+    expect(vi.mocked(Alert.alert).mock.calls.at(-1)![0]).toBe("Anular compra");
+    confirmLast();
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith("caja/egresos/compra/c1", { method: "DELETE" }),
+    );
+  });
+
+  it("anular un gasto ajeno o de una caja cerrada explica el rechazo", async () => {
+    actual = { sesion: sesionAbierta, resumen: conEgresos };
+    const view = render(withQuery(<CajaScreen />));
+    await waitFor(() => view.getByText("Cables USB"));
+    apiFetch.mockRejectedValueOnce(
+      new ApiError(403, "Solo puedes anular lo que registraste", { code: "CAJA_SESION_AJENA" }),
+    );
+    view.press(view.queryAllByText("Anular")[0]);
+    confirmLast();
+    await waitFor(() =>
+      expect(Alert.alert).toHaveBeenLastCalledWith(
+        "No se pudo completar",
+        "Solo quien registró este gasto puede anularlo desde la caja.",
+      ),
+    );
+    apiFetch.mockRejectedValueOnce(
+      new ApiError(409, "La caja de este registro ya está cerrada", { code: "CAJA_SESION_NO_ABIERTA" }),
+    );
+    view.press(view.queryAllByText("Anular")[1]);
+    confirmLast();
+    await waitFor(() =>
+      expect(Alert.alert).toHaveBeenLastCalledWith(
+        "No se pudo completar",
+        "La caja ya está cerrada: esta compra solo se puede corregir desde Finanzas.",
+      ),
+    );
+  });
+
+  it("sin caja:movimientos no se ofrece anular; el detalle tampoco lo ofrece", async () => {
+    signInAs(makeUser(["caja:ver", "caja:cerrar"], ["caja"]));
+    actual = { sesion: sesionAbierta, resumen: conEgresos };
+    const view = render(withQuery(<CajaScreen />));
+    await waitFor(() => view.getByText("Cables USB"));
+    expect(view.queryAllByText("Anular")).toHaveLength(0);
+
+    signInAs(makeUser(CAJA_TODOS, ["caja"]));
+    const base = apiFetch.getMockImplementation()!;
+    apiFetch.mockImplementation(async (path: string, init?: unknown) =>
+      path === "caja/sesiones/s1/resumen"
+        ? { sesion: sesionAbierta, resumen: conEgresos }
+        : base(path, init),
+    );
+    const detalle = render(withQuery(<CajaDetailScreen />));
+    await waitFor(() => detalle.getByText("Cables USB"));
+    expect(detalle.queryAllByText("Anular")).toHaveLength(0);
+  });
+
+  it("arqueo: gastos y compras separados de los retiros, restando del esperado", async () => {
+    actual = { sesion: sesionAbierta, resumen: conEgresos };
+    const view = render(withQuery(<CajaScreen />));
+    await waitFor(() => view.getByText("Caja abierta · Ana Pérez"));
+    hasRow(view, "Gastos y compras", "− $20.000");
+    hasRow(view, "Retiros", "− $30.000");
+    view.getByText("Gastos $15.000 · Compras $5.000");
+    hasRow(view, "Efectivo esperado", "$500.000");
+  });
+
+  it("arqueo sin gastos ni compras: la fila sigue visible en cero y sin desglose", async () => {
+    actual = { sesion: sesionAbierta, resumen: { ...resumen, egresos: [] } };
+    const view = render(withQuery(<CajaScreen />));
+    await waitFor(() => view.getByText("Caja abierta · Ana Pérez"));
+    hasRow(view, "Gastos y compras", "− $0");
+    expect(view.queryByText(/^Gastos \$/)).toBeNull();
   });
 });
