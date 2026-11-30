@@ -9,7 +9,12 @@ import { useActionRunner } from "@/core/query/use-action-runner";
 import { type Href, useRouter } from "expo-router";
 import { View } from "react-native";
 
-import { anularMovimientoCaja, formatFechaHora } from "./adapters";
+import {
+  anularEgresoCaja,
+  anularMovimientoCaja,
+  formatFechaHora,
+  type CajaEgreso,
+} from "./adapters";
 import { AbrirCajaForm } from "./components/abrir-caja-form";
 import { AlertasCaja } from "./components/alertas-caja";
 import { Aviso, AvisoTexto } from "./components/aviso";
@@ -23,6 +28,17 @@ import {
   puedeEntregarEfectivo,
   useCajaActualQuery,
 } from "./hooks";
+import { mensajeErrorAnularEgreso } from "./movimiento";
+
+/** Anula un gasto o compra de la caja con un mensaje claro si el backend lo rechaza. */
+async function anularEgreso(e: CajaEgreso) {
+  try {
+    await anularEgresoCaja(e.tipo, e.id);
+  } catch (err) {
+    const mensaje = mensajeErrorAnularEgreso(err, e.tipo);
+    throw mensaje ? new Error(mensaje) : err;
+  }
+}
 
 /** Caja del usuario: apertura si no tiene sesión; arqueo en vivo y movimientos si la tiene. */
 export function CajaScreen() {
@@ -117,6 +133,12 @@ export function CajaScreen() {
         onAnular={
           can("caja:movimientos")
             ? (m) => void run(() => anularMovimientoCaja(m.id))
+            : undefined
+        }
+        // La caja actual siempre es la abierta del usuario.
+        onAnularEgreso={
+          can("caja:movimientos")
+            ? (e) => void run(() => anularEgreso(e))
             : undefined
         }
       />

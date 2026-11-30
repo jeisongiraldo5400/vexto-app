@@ -1,8 +1,12 @@
+import { ApiError } from "@/core/http/api-error";
 import { parseMonto } from "@/core/utils/money";
 
 import {
   CATEGORIA_OTRO,
+  type CajaCategoria,
+  type CajaMovimiento,
   type CrearMovimientoCajaPayload,
+  type RegistraComo,
   type TipoMovimientoManual,
 } from "./adapters";
 
@@ -79,4 +83,64 @@ export function evaluarMovimiento(input: {
         }
       : undefined,
   };
+}
+
+/** Cómo se registrará el retiro con esa categoría (gasto, compra o `null`: retiro). */
+export function registraComoDe(
+  tipo: TipoMovimientoManual,
+  categoria: string,
+  categorias: Pick<CajaCategoria, "nombre" | "registraComo">[],
+): RegistraComo | null {
+  if (tipo !== "RETIRO" || !categoria) return null;
+  return categorias.find((c) => c.nombre === categoria)?.registraComo ?? null;
+}
+
+/** Nombre del registro en minúscula y su artículo ("un gasto", "una compra"). */
+export function nombreRegistro(
+  tipo: TipoMovimientoManual,
+  registraComo: RegistraComo | null,
+  /** Retiro sin categoría elegida: aún puede ser gasto, compra o retiro. */
+  sinCategoria = false,
+): { nombre: string; articulo: "un" | "una" } {
+  if (tipo === "INGRESO") return { nombre: "ingreso", articulo: "un" };
+  if (registraComo === "GASTO") return { nombre: "gasto", articulo: "un" };
+  if (registraComo === "COMPRA") return { nombre: "compra", articulo: "una" };
+  return { nombre: sinCategoria ? "gasto o retiro" : "retiro", articulo: "un" };
+}
+
+/** Aviso bajo la categoría: el retiro queda como gasto o compra en Finanzas. */
+export function notaRegistraComo(
+  registraComo: RegistraComo | null,
+  otroMedio: boolean,
+): string | null {
+  if (!registraComo) return null;
+  const que = registraComo === "COMPRA" ? "compra" : "gasto";
+  return otroMedio
+    ? `Se registrará como ${que} en Finanzas, pagado con el medio elegido.`
+    : `Se registrará como ${que} en Finanzas y se resta del efectivo.`;
+}
+
+/** Confirmación tras registrar, según cómo lo guardó el backend (`referenciaTipo`). */
+export function avisoMovimientoRegistrado(
+  m: Pick<CajaMovimiento, "tipo" | "referenciaTipo">,
+): string {
+  if (m.referenciaTipo === "GASTO") return "Gasto registrado";
+  if (m.referenciaTipo === "COMPRA") return "Compra registrada";
+  return m.tipo === "INGRESO" ? "Ingreso registrado" : "Retiro registrado";
+}
+
+/** Mensaje claro para los rechazos al anular un gasto o compra de la caja. */
+export function mensajeErrorAnularEgreso(
+  e: unknown,
+  tipo: RegistraComo,
+): string | null {
+  if (!(e instanceof ApiError)) return null;
+  const nombre = tipo === "COMPRA" ? "esta compra" : "este gasto";
+  if (e.code === "CAJA_SESION_AJENA" || e.status === 403)
+    return `Solo quien registró ${nombre} puede ${tipo === "COMPRA" ? "anularla" : "anularlo"} desde la caja.`;
+  if (e.code === "CAJA_SESION_NO_ABIERTA" || e.status === 409)
+    return `La caja ya está cerrada: ${nombre} solo se puede corregir desde Finanzas.`;
+  if (e.code === "CAJA_EGRESO_NO_ENCONTRADO" || e.status === 404)
+    return `No se encontró ${nombre}; puede que ya se haya anulado. Actualiza el arqueo.`;
+  return null;
 }

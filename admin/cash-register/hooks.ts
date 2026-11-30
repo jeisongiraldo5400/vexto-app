@@ -39,7 +39,7 @@ import {
   mensajeErrorApertura,
   mensajeErrorEntrega,
 } from "./entrega";
-import { evaluarMovimiento } from "./movimiento";
+import { avisoMovimientoRegistrado, evaluarMovimiento } from "./movimiento";
 
 export { MIN_MOTIVO_MOVIMIENTO } from "./movimiento";
 
@@ -306,6 +306,8 @@ export function useMovimientoCajaForm() {
   const [otroMedio, setOtroMedioState] = useState(false);
   const [metodoId, setMetodoId] = useState("");
   const [serverError, setServerError] = useState<string | null>(null);
+  /** Confirmación del último registro ("Gasto registrado"…); se limpia al editar. */
+  const [registrado, setRegistrado] = useState<string | null>(null);
 
   const evaluacion = evaluarMovimiento({
     tipo,
@@ -321,6 +323,7 @@ export function useMovimientoCajaForm() {
     if (t !== tipo) setCategoria("");
     setTipoState(t);
     setServerError(null);
+    setRegistrado(null);
   };
   const setOtroMedio = (v: boolean) => {
     setOtroMedioState(v);
@@ -333,11 +336,13 @@ export function useMovimientoCajaForm() {
     if (!evaluacion.payload)
       throw new Error(evaluacion.error ?? "Completa el movimiento.");
     setServerError(null);
+    setRegistrado(null);
     try {
       const res = await crearMovimientoCaja(evaluacion.payload);
       setAmount("");
       setMotivo("");
       setCategoria("");
+      setRegistrado(avisoMovimientoRegistrado(res));
       return res;
     } catch (e) {
       if (e instanceof ApiError && e.code === "CAJA_EFECTIVO_INSUFICIENTE") {
@@ -355,11 +360,13 @@ export function useMovimientoCajaForm() {
     setCategoria: (c: string) => {
       setCategoria(c);
       setServerError(null);
+      setRegistrado(null);
     },
     amount,
     setAmount: (v: string) => {
       setAmount(v);
       setServerError(null);
+      setRegistrado(null);
     },
     motivo,
     setMotivo,
@@ -369,6 +376,7 @@ export function useMovimientoCajaForm() {
     setMetodoId,
     evaluacion,
     serverError,
+    registrado,
     submit,
   };
 }

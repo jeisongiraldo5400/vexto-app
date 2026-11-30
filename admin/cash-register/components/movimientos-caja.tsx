@@ -49,6 +49,7 @@ function FilaMovimiento({
   meta,
   monto,
   anulado = false,
+  badge,
 }: {
   /** Texto completo para lectores de pantalla (y para ubicar la fila). */
   resumen: string;
@@ -59,6 +60,8 @@ function FilaMovimiento({
   meta: string;
   monto: string;
   anulado?: boolean;
+  /** Etiqueta bajo el monto (p. ej. "Gasto" o "Compra"). */
+  badge?: { label: string; tone: Tone };
 }) {
   const c = useThemeColors();
   const t = anulado ? c.textMuted : tone === "success" ? c.success : c.text;
@@ -97,15 +100,34 @@ function FilaMovimiento({
         >
           {monto}
         </Text>
-        {anulado ? <Badge label="Anulado" tone="neutral" /> : null}
+        {anulado ? (
+          <Badge label="Anulado" tone="neutral" />
+        ) : badge ? (
+          <Badge label={badge.label} tone={badge.tone} />
+        ) : null}
       </View>
     </View>
   );
 }
 
+const EGRESO: Record<
+  CajaEgreso["tipo"],
+  { nombre: string; icon: IconName; tone: Tone; esta: string }
+> = {
+  GASTO: { nombre: "Gasto", icon: "receipt", tone: "warning", esta: "este gasto" },
+  COMPRA: {
+    nombre: "Compra",
+    icon: "shopping-cart",
+    tone: "info",
+    esta: "esta compra",
+  },
+};
+
 /**
- * Movimientos de la sesión (incluye anulados, que no suman) y egresos sellados.
- * `onAnular` se ofrece solo en los movimientos propios anulables.
+ * Movimientos de la sesión (incluye anulados, que no suman) y los gastos y compras
+ * de Finanzas pagados desde la caja. `onAnular` se ofrece solo en los movimientos
+ * propios anulables; `onAnularEgreso` en los egresos de la caja abierta propia (el
+ * backend valida que los haya registrado el mismo usuario).
  */
 export function MovimientosCaja({
   movimientos,
@@ -113,12 +135,14 @@ export function MovimientosCaja({
   usuarioId,
   busy = false,
   onAnular,
+  onAnularEgreso,
 }: {
   movimientos: CajaMovimiento[];
   egresos?: CajaEgreso[];
   usuarioId?: string;
   busy?: boolean;
   onAnular?: (m: CajaMovimiento) => void;
+  onAnularEgreso?: (e: CajaEgreso) => void;
 }) {
   const vigentes = movimientos.filter((m) => !m.anuladoAt).length;
   return (
@@ -170,21 +194,47 @@ export function MovimientosCaja({
         })}
       </SectionCard>
       {egresos.length > 0 ? (
-        <SectionCard title="Gastos y compras" icon="receipt-long">
+        <SectionCard
+          title="Gastos y compras"
+          icon="receipt-long"
+          right={<Badge label={String(egresos.length)} tone="warning" />}
+        >
+          <Line tone="secondary">
+            Registrados en Finanzas y pagados desde esta caja.
+          </Line>
           {egresos.map((g, idx) => {
-            const nombre = g.tipo === "COMPRA" ? "Compra" : "Gasto";
+            const est = EGRESO[g.tipo] ?? EGRESO.GASTO;
+            const monto = formatCurrency(g.monto);
             return (
-              <View key={`${g.tipo}-${g.id}`} style={{ gap: Spacing.md }}>
+              <View key={`${g.tipo}-${g.id}`} style={{ gap: Spacing.sm }}>
                 {idx > 0 ? <Divider /> : null}
                 <FilaMovimiento
-                  resumen={`${nombre} · ${formatCurrency(g.monto)}`}
-                  icon={g.tipo === "COMPRA" ? "shopping-cart" : "receipt"}
-                  tone="warning"
-                  title={nombre}
-                  subtitle={g.concepto}
-                  meta={`${g.metodoPagoNombre ?? "Sin método"} · ${formatFechaHora(g.createdAt)}`}
-                  monto={`− ${formatCurrency(g.monto)}`}
+                  resumen={`${est.nombre} · ${g.concepto} · ${monto}`}
+                  icon={est.icon}
+                  tone={est.tone}
+                  title={g.concepto}
+                  subtitle={g.metodoPagoNombre ?? "Sin método"}
+                  meta={formatFechaHora(g.createdAt)}
+                  monto={`− ${monto}`}
+                  badge={{ label: est.nombre, tone: est.tone }}
                 />
+                {onAnularEgreso ? (
+                  <View style={{ alignItems: "flex-end" }}>
+                    <ActionButton
+                      label="Anular"
+                      icon="block"
+                      variant="ghost"
+                      compact
+                      busy={busy}
+                      confirm={{
+                        title: `Anular ${est.nombre.toLowerCase()}`,
+                        message: `¿Anular ${est.esta} de ${monto} (${g.concepto})? Se elimina de Finanzas${g.esEfectivo ? " y su monto vuelve al efectivo esperado" : ""}.`,
+                        confirmText: "Anular",
+                      }}
+                      onPress={() => onAnularEgreso(g)}
+                    />
+                  </View>
+                ) : null}
               </View>
             );
           })}

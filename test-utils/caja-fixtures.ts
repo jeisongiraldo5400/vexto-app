@@ -119,9 +119,11 @@ export const categoriasIngreso = [
   { id: 'ci2', tipo: 'INGRESO', nombre: 'Inactiva', activo: false, orden: 2 },
 ];
 
+/** Con `registraComo`: GASTO/COMPRA se guardan en Finanzas; `null` es un retiro simple. */
 export const categoriasRetiro = [
-  { id: 'cr1', tipo: 'RETIRO', nombre: 'Pago de servicios', activo: true, orden: 1 },
-  { id: 'cr2', tipo: 'RETIRO', nombre: 'Consignación', activo: true, orden: 2 },
+  { id: 'cr1', tipo: 'RETIRO', nombre: 'Pago de servicios', activo: true, orden: 1, registraComo: 'GASTO' },
+  { id: 'cr2', tipo: 'RETIRO', nombre: 'Consignación', activo: true, orden: 2, registraComo: null },
+  { id: 'cr3', tipo: 'RETIRO', nombre: 'Pago a proveedor', activo: true, orden: 3, registraComo: 'COMPRA' },
 ];
 
 /** Cajas abiertas de la empresa (`GET caja/sesiones/abiertas`): la principal primero e incluye la propia. */

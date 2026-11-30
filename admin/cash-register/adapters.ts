@@ -76,9 +76,12 @@ export type CajaTotalesMetodo = {
   neto: number;
 };
 
+/** Cómo se registra un retiro en Finanzas: gasto, compra o `null` (retiro simple). */
+export type RegistraComo = "GASTO" | "COMPRA";
+
 export type CajaEgreso = {
   id: string;
-  tipo: "GASTO" | "COMPRA";
+  tipo: RegistraComo;
   concepto: string;
   metodoPagoId: string | null;
   metodoPagoNombre: string | null;
@@ -298,14 +301,24 @@ export type CajaCategoria = {
   nombre: string;
   activo: boolean;
   orden: number;
+  /** Solo retiros: el retiro se guarda como gasto o compra de Finanzas ligado a la caja. */
+  registraComo: RegistraComo | null;
 };
+
+const toRegistraComo = (v: unknown): RegistraComo | null =>
+  v === "GASTO" || v === "COMPRA" ? v : null;
 
 /** Categorías activas de ingresos o retiros configuradas por la empresa. */
 export async function fetchCajaCategorias(
   tipo: TipoMovimientoManual,
 ): Promise<CajaCategoria[]> {
   const data = await apiFetch<CajaCategoria[]>(`caja/categorias?tipo=${tipo}`);
-  return (Array.isArray(data) ? data : []).filter((c) => c.activo !== false);
+  return (Array.isArray(data) ? data : [])
+    .filter((c) => c.activo !== false)
+    .map((c) => ({
+      ...c,
+      registraComo: tipo === "RETIRO" ? toRegistraComo(c.registraComo) : null,
+    }));
 }
 
 export async function crearMovimientoCaja(body: CrearMovimientoCajaPayload) {
@@ -320,6 +333,13 @@ export async function anularMovimientoCaja(id: string) {
       method: "DELETE",
     }),
   );
+}
+
+/** Elimina un gasto o compra registrado desde la caja abierta propia (204). */
+export async function anularEgresoCaja(tipo: RegistraComo, id: string) {
+  await apiFetch<void>(`caja/egresos/${tipo === "COMPRA" ? "compra" : "gasto"}/${id}`, {
+    method: "DELETE",
+  });
 }
 
 /** Caja abierta de la empresa a la que se puede entregar efectivo. */
