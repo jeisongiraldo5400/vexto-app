@@ -70,6 +70,18 @@ export default function AppGroupLayout() {
         options={{ headerShown: true, title: "Historial de movimientos" }}
       />
       <Stack.Screen
+        name="inventario/entradas/index"
+        options={{ headerShown: true, title: "Entradas de mercancía" }}
+      />
+      <Stack.Screen
+        name="inventario/entradas/nueva"
+        options={{ headerShown: true, title: "Nueva entrada" }}
+      />
+      <Stack.Screen
+        name="inventario/entradas/[id]"
+        options={{ headerShown: true, title: "Entrada" }}
+      />
+      <Stack.Screen
         name="reparacion/nueva"
         options={{ headerShown: true, title: "Recibir equipo" }}
       />

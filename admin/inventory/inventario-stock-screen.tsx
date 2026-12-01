@@ -91,17 +91,35 @@ export function InventarioStockScreen() {
 
   const agotadosAlmacen = bajosAlmacen.filter((s) => s.disponible <= 0).length;
   const acciones: FabAction[] = [
+    ...(permisos.entradas
+      ? [
+          {
+            key: "entrada",
+            icon: "move-to-inbox" as const,
+            title: "Nueva entrada de mercancía",
+            subtitle: "Proveedor, factura y varios productos",
+            onPress: () => router.push("/(app)/inventario/entradas/nueva" as Href),
+          },
+        ]
+      : []),
     ...(permisos.registrar
       ? [
           {
             key: "mov",
             icon: "swap-vert" as const,
             title: "Registrar movimiento",
-            subtitle: "Entrada, salida, ajuste o traslado",
+            subtitle: "Salida, ajuste o traslado",
             onPress: () => irMovimiento(),
           },
         ]
       : []),
+    {
+      key: "entradas",
+      icon: "receipt-long",
+      title: "Entradas registradas",
+      subtitle: "Recepciones por proveedor y factura",
+      onPress: () => router.push("/(app)/inventario/entradas" as Href),
+    },
     {
       key: "hist",
       icon: "history",

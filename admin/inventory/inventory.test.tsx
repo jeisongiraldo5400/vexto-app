@@ -264,6 +264,28 @@ describe('pantalla de stock', () => {
     expect(router.push).toHaveBeenLastCalledWith('/(app)/inventario/historial');
   });
 
+  it('Acciones: nueva entrada de mercancía y entradas registradas según permisos', async () => {
+    const view = render(withQuery(<InventarioStockScreen />));
+    await waitFor(() => view.getByText('Cargador'));
+    view.press(view.getByProps({ accessibilityLabel: 'Acciones' }));
+    view.getByText('Salida, ajuste o traslado');
+    view.press('Nueva entrada de mercancía');
+    expect(router.push).toHaveBeenLastCalledWith('/(app)/inventario/entradas/nueva');
+    view.press(view.getByProps({ accessibilityLabel: 'Acciones' }));
+    view.press('Entradas registradas');
+    expect(router.push).toHaveBeenLastCalledWith('/(app)/inventario/entradas');
+    view.unmount();
+
+    // Solo ajustes/traslados (inventario:editar): no registra entradas, sí las consulta.
+    signInAs(makeUser(['inventario:ver', 'inventario:editar'], ['inventario']));
+    const editor = render(withQuery(<InventarioStockScreen />));
+    await waitFor(() => editor.getByText('Cargador'));
+    editor.press(editor.getByProps({ accessibilityLabel: 'Acciones' }));
+    expect(editor.queryByText('Nueva entrada de mercancía')).toBeNull();
+    editor.getByText('Registrar movimiento');
+    editor.getByText('Entradas registradas');
+  });
+
   it('sin inventario:ver no consulta el stock', async () => {
     signInAs(makeUser(['pos:ver'], ['inventario']));
     const view = render(withQuery(<InventarioStockScreen />));
@@ -276,28 +298,28 @@ describe('nuevo movimiento', () => {
   const conProducto = () =>
     useLocalSearchParams.mockReturnValue({ productoId: 'p1', almacenId: 'a1', nombre: 'Cargador', codigo: 'C1' });
 
-  it('registra una entrada con motivo, confirmación y refresco del stock', async () => {
+  it('registra una salida con motivo, confirmación y refresco del stock', async () => {
     conProducto();
     const view = render(withQuery(<InventarioMovimientoScreen />));
     await waitFor(() => view.getByText('Actual: total 10 · reservado 2 · disponible 8'));
-    expect(view.isDisabled('Registrar entrada')).toBe(true);
+    expect(view.isDisabled('Registrar salida')).toBe(true);
     view.changeText({ placeholder: 'Cantidad' }, '5');
-    view.getByText('Quedará en 15 unidad(es).');
-    view.press('Compra');
-    view.changeText({ placeholder: 'Observaciones (opcional)' }, ' Factura 123 ');
-    view.press('Registrar entrada');
+    view.getByText('Quedará en 5 unidad(es).');
+    view.press('Daño');
+    view.changeText({ placeholder: 'Observaciones (opcional)' }, ' Caja rota ');
+    view.press('Registrar salida');
     expect(vi.mocked(Alert.alert).mock.calls.at(-1)![1]).toBe(
-      'Se registrará una entrada de 5 unidad(es) de Cargador en Principal (quedará en 15).',
+      'Se registrará una salida de 5 unidad(es) de Cargador en Principal (quedará en 5).',
     );
     const llamadasPorProductos = apiFetch.mock.calls.filter(([p]) => String(p).endsWith('/por-productos')).length;
     confirmLast();
     await waitFor(() =>
-      expect(apiFetch).toHaveBeenCalledWith('/movimientos/entrada', {
+      expect(apiFetch).toHaveBeenCalledWith('/movimientos/salida', {
         method: 'POST',
-        body: { productoId: 'p1', almacenId: 'a1', cantidad: 5, observaciones: 'Compra: Factura 123' },
+        body: { productoId: 'p1', almacenId: 'a1', cantidad: 5, observaciones: 'Daño: Caja rota' },
       }),
     );
-    await waitFor(() => view.getByText('Movimiento registrado (entrada): Cargador quedó en 15 unidad(es).'));
+    await waitFor(() => view.getByText('Movimiento registrado (salida): Cargador quedó en 5 unidad(es).'));
     await waitFor(() =>
       expect(apiFetch.mock.calls.filter(([p]) => String(p).endsWith('/por-productos')).length).toBeGreaterThan(
         llamadasPorProductos,
@@ -371,11 +393,29 @@ describe('nuevo movimiento', () => {
     );
   });
 
+  it('la entrada lleva al flujo de entrada de mercancía con el producto', async () => {
+    conProducto();
+    const view = render(withQuery(<InventarioMovimientoScreen />));
+    await waitFor(() => view.getByText('Actual: total 10 · reservado 2 · disponible 8'));
+    view.press('¿Llegó mercancía?');
+    expect(router.push).toHaveBeenLastCalledWith(
+      '/(app)/inventario/entradas/nueva?productoId=p1&nombre=Cargador&codigo=C1&almacenId=a1',
+    );
+    view.unmount();
+    // Enlaces antiguos con tipo=entrada abren el nuevo flujo.
+    useLocalSearchParams.mockReturnValue({ tipo: 'entrada' });
+    render(withQuery(<InventarioMovimientoScreen />));
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(String(router.replace.mock.calls.at(-1)![0])).toMatch(/^\/\(app\)\/inventario\/entradas\/nueva/);
+  });
+
   it('solo muestra los tipos permitidos', async () => {
     signInAs(makeUser(['inventario:ver', 'inventario:crear', 'productos:ver'], ['inventario']));
     const view = render(withQuery(<InventarioMovimientoScreen />));
     await waitFor(() => view.getByText('Salida'));
-    view.getByText('Entrada');
+    // La entrada ya no es un tipo de movimiento: tiene su propio flujo.
+    expect(view.queryByText('Entrada')).toBeNull();
+    view.getByText('¿Llegó mercancía?');
     expect(view.queryByText('Ajuste')).toBeNull();
     expect(view.queryByText('Traslado')).toBeNull();
     view.unmount();
