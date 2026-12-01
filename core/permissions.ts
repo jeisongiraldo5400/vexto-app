@@ -19,10 +19,10 @@ export function canAccess(
   );
 }
 
-/** Primer y segundo segmento de la ruta (`/clientes/nuevo` → `["clientes", "nuevo"]`). */
+/** Primeros tres segmentos de la ruta (`/clientes/nuevo` → `["clientes", "nuevo", ""]`). */
 function segments(path: string) {
   const parts = path.split("?")[0].split("/").filter((p) => p && !p.startsWith("("));
-  return [parts[0] ?? "", parts[1] ?? ""] as const;
+  return [parts[0] ?? "", parts[1] ?? "", parts[2] ?? ""] as const;
 }
 
 /** Módulos de gestión: [licencia, permiso de lista, permiso de alta, permiso del detalle]. */
@@ -49,7 +49,7 @@ export const CAJA_PERMISOS = [
 ];
 
 export function canOpenPath(user: AuthUser | null, path: string) {
-  const [first, second] = segments(path);
+  const [first, second, third] = segments(path);
   // Caja: opt-in por empresa. El cierre exige `caja:cerrar`; entregar efectivo a otra
   // caja, `caja:movimientos` o `caja:cerrar`; el resto, cualquier permiso.
   if (first === "caja")
@@ -79,10 +79,14 @@ export function canOpenPath(user: AuthUser | null, path: string) {
   // Balance general: solo administradores con reportes:ver (lo exige también el backend).
   if (first === "balance")
     return esRolAdministrador(user) && canAccess(user, "reportes", "reportes:ver");
-  if (first === "inventario")
-    return second === "movimiento"
-      ? canAccess(user, "inventario", "inventario:crear", "inventario:editar")
-      : canAccess(user, "inventario", "inventario:ver");
+  if (first === "inventario") {
+    if (second === "movimiento")
+      return canAccess(user, "inventario", "inventario:crear", "inventario:editar");
+    // Entradas de mercancía: registrar exige inventario:crear; lista y detalle, inventario:ver.
+    if (second === "entradas" && third === "nueva")
+      return canAccess(user, "inventario", "inventario:crear");
+    return canAccess(user, "inventario", "inventario:ver");
+  }
   if (path.includes("productos"))
     return canAccess(user, "inventario", "productos:ver");
   if (path.includes("reparacion/nueva"))

@@ -41,6 +41,17 @@ describe("acceso móvil por permisos y licencia", () => {
     expect(canOpenPath(user(["inventario:crear"], ["inventario"]), "/inventario/movimiento")).toBe(true);
     expect(canOpenPath(user(["inventario:ver"], []), "/inventario")).toBe(false);
   });
+  it("entradas de mercancía: lista y detalle con inventario:ver; nueva con inventario:crear", () => {
+    const ver = user(["inventario:ver"], ["inventario"]);
+    const crear = user(["inventario:crear"], ["inventario"]);
+    expect(canOpenPath(ver, "/inventario/entradas")).toBe(true);
+    expect(canOpenPath(ver, "/(app)/inventario/entradas/abc-123")).toBe(true);
+    expect(canOpenPath(ver, "/inventario/entradas/nueva")).toBe(false);
+    expect(canOpenPath(crear, "/inventario/entradas/nueva?productoId=p1")).toBe(true);
+    expect(canOpenPath(crear, "/inventario/entradas")).toBe(false);
+    expect(canOpenPath(user(["inventario:crear"], []), "/inventario/entradas/nueva")).toBe(false);
+    expect(canOpenPath(user(["inventario:editar"], ["inventario"]), "/inventario/entradas/nueva")).toBe(false);
+  });
   it("venta por chat requiere el módulo Venta por chat y permiso de venta (no basta el POS)", () => {
     expect(canOpenPath(user([], ["chat_ventas"]), "/chat-venta")).toBe(false);
     expect(canOpenPath(user(["pos:crear"], ["pos"]), "/chat-venta")).toBe(false);

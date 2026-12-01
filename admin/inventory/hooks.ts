@@ -39,8 +39,9 @@ export function useInventarioPermisos() {
   const user = useAuthStore((s) => s.user);
   const crear = canAccess(user, INVENTARIO_MODULO, PERMISO_CREAR);
   const editar = canAccess(user, INVENTARIO_MODULO, PERMISO_EDITAR);
+  // Las entradas de mercancía tienen su propio flujo (proveedor, factura, varios productos).
   const tipos: TipoRegistro[] = [
-    ...(crear ? (["entrada", "salida"] as const) : []),
+    ...(crear ? (["salida"] as const) : []),
     ...(editar ? (["ajuste", "transferencia"] as const) : []),
   ];
   return {
@@ -49,6 +50,8 @@ export function useInventarioPermisos() {
     buscarProductos: canAccess(user, INVENTARIO_MODULO, "productos:ver"),
     registrar: tipos.length > 0,
     tipos,
+    /** Nueva entrada de mercancía (`POST /entradas-inventario`). */
+    entradas: crear,
   };
 }
 

@@ -8,11 +8,11 @@ import {
   Screen,
   Title,
 } from "@/components/ui/kit";
-import { Divider, InfoRow, SectionCard } from "@/components/ui/design";
+import { Divider, InfoRow, ListCard, SectionCard } from "@/components/ui/design";
 import { formatNumber } from "@/core/format";
 import { ApiError } from "@/core/http/api-error";
 import { parseCantidad } from "@/core/utils/money";
-import { useLocalSearchParams } from "expo-router";
+import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 
@@ -36,7 +36,7 @@ import {
 } from "./hooks";
 
 const AYUDA: Record<TipoRegistro, string> = {
-  entrada: "Suma unidades: compra o reposición.",
+  entrada: "Suma unidades: usa “Nueva entrada de mercancía”.",
   salida: "Resta unidades: daño, pérdida o uso interno.",
   ajuste: "Conteo físico: fija la cantidad real que hay en el almacén.",
   transferencia: "Mueve unidades disponibles a otro almacén.",
@@ -53,6 +53,7 @@ type Params = {
 /** Registra entrada, salida, ajuste o traslado con confirmación previa. */
 export function InventarioMovimientoScreen() {
   const params = useLocalSearchParams<Params>();
+  const router = useRouter();
   const empresaId = useAuthStore((s) => s.empresaId);
   const permisos = useInventarioPermisos();
   const alm = useAlmacenInventario();
@@ -80,6 +81,23 @@ export function InventarioMovimientoScreen() {
     if (params.almacenId && empresaId) elegir(params.almacenId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.almacenId, empresaId]);
+
+  // Las entradas tienen su propio flujo (varios productos, proveedor y factura).
+  const urlEntrada = () => {
+    const q = new URLSearchParams();
+    if (producto) {
+      q.set("productoId", producto.id);
+      q.set("nombre", producto.nombre);
+      if (producto.codigo) q.set("codigo", producto.codigo);
+    }
+    if (alm.almacenId) q.set("almacenId", alm.almacenId);
+    const s = q.toString();
+    return (`/(app)/inventario/entradas/nueva${s ? `?${s}` : ""}`) as Href;
+  };
+  useEffect(() => {
+    if (params.tipo === "entrada" && permisos.entradas) router.replace(urlEntrada());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.tipo, permisos.entradas]);
 
   const almacenId = alm.almacenId;
   const stockQ = useStockProductoInventarioQuery(almacenId, producto);
@@ -164,6 +182,15 @@ export function InventarioMovimientoScreen() {
 
   return (
     <Screen>
+      {permisos.entradas ? (
+        <ListCard
+          icon="move-to-inbox"
+          title="¿Llegó mercancía?"
+          subtitle="Registra una entrada con proveedor, factura y varios productos."
+          label="Nueva entrada de mercancía"
+          onPress={() => router.push(urlEntrada())}
+        />
+      ) : null}
       <SectionCard title="Tipo de movimiento" icon="swap-vert">
         <Chips
           options={tipos.map((t) => ({ value: t, label: TIPO_LABEL[t] }))}
