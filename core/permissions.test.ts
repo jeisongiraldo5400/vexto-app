@@ -136,6 +136,10 @@ describe("módulos de gestión (clientes, separados, créditos, pagos, devolucio
     // Un cajero o vendedor con reportes:ver no lo ve.
     expect(canOpenPath(user(["reportes:ver"], ["reportes"]), "/(app)/balance")).toBe(false);
     expect(canOpenPath(admin(["reportes:ver"], []), "/balance")).toBe(false);
+    // Caja general y cierres por confirmar: solo el administrador.
+    expect(canOpenPath(admin(["caja:ver"], ["caja"]), "/(app)/caja/general")).toBe(true);
+    expect(canOpenPath(user(["caja:ver"], ["caja"]), "/(app)/caja/general")).toBe(false);
+    expect(canOpenPath(user(["caja:aprobar"], ["caja"]), "/(app)/caja/por-confirmar")).toBe(false);
     expect(canOpenPath(user(["reportes:ver"], []), "/balance")).toBe(false);
     expect(canOpenPath(user(["ventas:ver", "gastos:ver"], ["reportes", "ventas", "finanzas"]), "/balance")).toBe(false);
     expect(canOpenPath(null, "/balance")).toBe(false);

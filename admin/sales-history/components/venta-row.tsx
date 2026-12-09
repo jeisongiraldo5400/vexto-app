@@ -2,7 +2,12 @@ import { formatFechaHora } from "@/admin/cash-register/adapters";
 import { ListCard, type Tone } from "@/components/ui/design";
 import { formatCurrency } from "@/core/format";
 
-import { estadoVentaLabel, metodosPagoTexto, type Venta } from "../adapters";
+import {
+  devolucionVentaLabel,
+  estadoVentaLabel,
+  metodosPagoTexto,
+  type Venta,
+} from "../adapters";
 
 function tono(v: Venta): Tone {
   if (v.estado === "cancelada") return "error";
@@ -19,6 +24,8 @@ export function VentaRow({
   onPress: () => void;
 }) {
   const t = tono(v);
+  // Con devolución, el estado de pago pasa a gris y se agrega uno rojo.
+  const devolucion = devolucionVentaLabel(v);
   return (
     <ListCard
       label={`Venta ${v.numeroFactura}`}
@@ -30,7 +37,8 @@ export function VentaRow({
       meta={`${formatFechaHora(v.fecha)} · ${metodosPagoTexto(v)}`}
       amount={formatCurrency(v.total)}
       badge={estadoVentaLabel(v)}
-      badgeTone={t}
+      badgeTone={devolucion ? "neutral" : t}
+      extraBadge={devolucion ? { label: devolucion, tone: "error" } : undefined}
     />
   );
 }

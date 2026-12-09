@@ -1,7 +1,8 @@
 import { apiFetch, fetchEmpresas } from "@/core/http/api";
 import { loadSession } from "@/core/session/secure-session";
 
-export type EstadoCaja = "ABIERTA" | "CERRADA" | "REVISADA";
+/** POR_CONFIRMAR: el empleado cerró y el administrador debe confirmar o rechazar el cierre. */
+export type EstadoCaja = "ABIERTA" | "POR_CONFIRMAR" | "CERRADA" | "REVISADA";
 export type TipoMovimientoCaja = "INGRESO" | "RETIRO" | "REEMBOLSO";
 export type TipoMovimientoManual = "INGRESO" | "RETIRO";
 
@@ -42,6 +43,12 @@ export type CajaSesion = {
   ajustadaPorNombre: string | null;
   ajustadaAt: string | null;
   motivoAjuste: string | null;
+  /** Al confirmar el cierre, el efectivo contado pasa a la caja general. */
+  entregarAlConfirmar?: boolean;
+  /** Motivo del último cierre rechazado por el administrador (la caja volvió a abrirse). */
+  motivoRechazo?: string | null;
+  rechazadaPorNombre?: string | null;
+  rechazadaAt?: string | null;
 };
 
 export type CajaMovimiento = {
@@ -136,12 +143,15 @@ export type CajaSesionConResumen = { sesion: CajaSesion; resumen: CajaResumen };
 export type CajaActual = {
   sesion: CajaSesion | null;
   resumen: CajaResumen | null;
+  /** Cierre del usuario que espera la confirmación del administrador (sin caja abierta). */
+  cierrePendiente?: CajaSesionConResumen | null;
 };
 
 export const CAJA_PAGE_SIZE = 20;
 
 export const ESTADO_CAJA_LABEL: Record<string, string> = {
   ABIERTA: "Abierta",
+  POR_CONFIRMAR: "Por confirmar",
   CERRADA: "Cerrada",
   REVISADA: "Revisada",
 };
@@ -149,6 +159,7 @@ export const ESTADO_CAJA_LABEL: Record<string, string> = {
 export const ESTADO_CAJA_FILTROS = [
   { value: "", label: "Todas" },
   { value: "ABIERTA", label: "Abiertas" },
+  { value: "POR_CONFIRMAR", label: "Por confirmar" },
   { value: "CERRADA", label: "Cerradas" },
   { value: "REVISADA", label: "Revisadas" },
 ];
@@ -188,6 +199,10 @@ export function toCajaSesion(raw: CajaSesion): CajaSesion {
     ajustadaPorNombre: raw.ajustadaPorNombre ?? null,
     ajustadaAt: raw.ajustadaAt ?? null,
     motivoAjuste: raw.motivoAjuste ?? null,
+    entregarAlConfirmar: raw.entregarAlConfirmar === true,
+    motivoRechazo: raw.motivoRechazo ?? null,
+    rechazadaPorNombre: raw.rechazadaPorNombre ?? null,
+    rechazadaAt: raw.rechazadaAt ?? null,
     denominaciones: raw.denominaciones
       ? raw.denominaciones.map((d) => ({
           valor: num(d.valor),
@@ -265,12 +280,17 @@ function toConResumen(raw: CajaSesionConResumen): CajaSesionConResumen {
 /** Caja abierta del usuario con su arqueo en vivo; `sesion: null` si no tiene. */
 export async function fetchCajaActual(): Promise<CajaActual> {
   const raw = await apiFetch<CajaActual>("caja/sesion-actual");
-  if (!raw?.sesion || !raw.resumen) return { sesion: null, resumen: null };
-  return toConResumen({ sesion: raw.sesion, resumen: raw.resumen });
+  const cierrePendiente =
+    raw?.cierrePendiente?.sesion && raw.cierrePendiente.resumen
+      ? toConResumen(raw.cierrePendiente)
+      : null;
+  if (!raw?.sesion || !raw.resumen) return { sesion: null, resumen: null, cierrePendiente };
+  return { ...toConResumen({ sesion: raw.sesion, resumen: raw.resumen }), cierrePendiente };
 }
 
 export type AbrirCajaPayload = {
-  baseInicial: number;
+  /** Sin valor: $0, o en la caja general el efectivo contado en su último cierre. */
+  baseInicial?: number;
   almacenId?: string;
   observaciones?: string;
   /** Solo administradores; una sola principal abierta por empresa. */
@@ -290,6 +310,8 @@ export type CrearMovimientoCajaPayload = {
   categoria?: string;
   motivo?: string;
   metodoPagoId?: string;
+  /** Caja general (solo administradores); si se omite, va a la caja propia. */
+  sesionId?: string;
 };
 
 /** Categoría fija que siempre se ofrece al final y obliga a escribir el motivo. */
@@ -390,6 +412,8 @@ export async function fetchCajaResumen(id: string) {
 
 export type CerrarCajaPayload = {
   efectivoContado: number;
+  /** Pasar lo contado a la caja general (al cerrar o al confirmarse el cierre). */
+  entregarACajaGeneral?: boolean;
   denominaciones?: Denominacion[];
   observaciones?: string;
 };
@@ -401,6 +425,60 @@ export async function cerrarCaja(id: string, body: CerrarCajaPayload) {
       body,
     }),
   );
+}
+
+/** Confirma el cierre de un empleado: el efectivo pasa a la caja general. */
+export async function confirmarCierreCaja(id: string) {
+  return toConResumen(
+    await apiFetch<CajaSesionConResumen>(`caja/sesiones/${id}/confirmar-cierre`, {
+      method: "POST",
+      body: {},
+    }),
+  );
+}
+
+/** Rechaza el cierre: la caja vuelve a abrirse y el empleado ve el motivo. */
+export async function rechazarCierreCaja(id: string, motivo: string) {
+  return toConResumen(
+    await apiFetch<CajaSesionConResumen>(`caja/sesiones/${id}/rechazar-cierre`, {
+      method: "POST",
+      body: { motivo: motivo.trim() },
+    }),
+  );
+}
+
+/** Una caja abierta vista desde la caja general. */
+export type CajaGeneralCaja = {
+  id: string;
+  usuarioNombre: string;
+  esPrincipal: boolean;
+  efectivoEsperado: number;
+  totalCobrado: number;
+  abiertaAt: string;
+};
+
+/** Caja general: donde reposa el efectivo del negocio (nunca se cierra). */
+export type CajaGeneral = {
+  principal: CajaSesionConResumen | null;
+  saldoAnterior: number;
+  cajas: CajaGeneralCaja[];
+  efectivoTotal: number;
+};
+
+export async function fetchCajaGeneral(): Promise<CajaGeneral> {
+  const raw = await apiFetch<CajaGeneral>("caja/general");
+  return {
+    principal: raw?.principal ? toConResumen(raw.principal) : null,
+    saldoAnterior: num(raw?.saldoAnterior),
+    cajas: (raw?.cajas ?? []).map((c) => ({
+      ...c,
+      usuarioNombre: c.usuarioNombre || "Cajero",
+      esPrincipal: c.esPrincipal === true,
+      efectivoEsperado: num(c.efectivoEsperado),
+      totalCobrado: num(c.totalCobrado),
+    })),
+    efectivoTotal: num(raw?.efectivoTotal),
+  };
 }
 
 export async function revisarCaja(id: string, observaciones = "") {

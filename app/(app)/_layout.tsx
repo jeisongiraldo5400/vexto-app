@@ -166,6 +166,14 @@ export default function AppGroupLayout() {
         options={{ headerShown: true, title: "Entregar efectivo" }}
       />
       <Stack.Screen
+        name="caja/general"
+        options={{ headerShown: true, title: "Caja general" }}
+      />
+      <Stack.Screen
+        name="caja/por-confirmar"
+        options={{ headerShown: true, title: "Cierres por confirmar" }}
+      />
+      <Stack.Screen
         name="caja/historial"
         options={{ headerShown: true, title: "Historial de cajas" }}
       />

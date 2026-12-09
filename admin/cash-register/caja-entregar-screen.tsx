@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/kit";
 import { formatCurrency } from "@/core/format";
 import { useActionRunner } from "@/core/query/use-action-runner";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Alert } from "react-native";
 
 import { type CajaResumen, type CajaSesion } from "./adapters";
@@ -20,12 +20,43 @@ import { destinosEntrega, nombreCaja } from "./entrega";
 import {
   CAJA_INVALIDATE,
   useCajaActualQuery,
+  useCajaGeneralQuery,
   useCajasAbiertasQuery,
   useEntregaForm,
 } from "./hooks";
 
-/** Entrega de efectivo de la caja abierta del usuario a otra caja abierta. */
+/**
+ * Entrega de efectivo de la caja abierta del usuario a otra caja abierta. Con
+ * `?origen=general`, el administrador pasa dinero desde la caja general.
+ */
 export function CajaEntregarScreen() {
+  const { origen } = useLocalSearchParams<{ origen?: string }>();
+  if (origen === "general") return <EntregarDesdeGeneral />;
+  return <EntregarDesdeMiCaja />;
+}
+
+function EntregarDesdeGeneral() {
+  const q = useCajaGeneralQuery();
+  if (!q.data?.principal)
+    return (
+      <Screen>
+        <Title>Pasar a otra caja</Title>
+        <QueryState
+          isLoading={q.isLoading}
+          error={q.error}
+          onRetry={() => void q.refetch()}
+        />
+        {q.data ? (
+          <Aviso tone="info" icon="lock" title="La caja general no está abierta" />
+        ) : null}
+      </Screen>
+    );
+  return (
+    <EntregarEfectivo sesion={q.data.principal.sesion} resumen={q.data.principal.resumen} />
+  );
+}
+
+function EntregarDesdeMiCaja() {
   const q = useCajaActualQuery();
   if (!q.data)
     return (
@@ -86,9 +117,13 @@ function EntregarEfectivo({
         Entregar efectivo
       </Title>
       <HeroCard
-        eyebrow={`Tu caja · ${sesion.usuarioNombre ?? "Caja abierta"}`}
+        eyebrow={
+          sesion.esPrincipal
+            ? "Caja general"
+            : `Tu caja · ${sesion.usuarioNombre ?? "Caja abierta"}`
+        }
         badge={sesion.esPrincipal ? CAJA_PRINCIPAL_LABEL : undefined}
-        title="Efectivo en tu caja"
+        title={sesion.esPrincipal ? "Efectivo en la caja general" : "Efectivo en tu caja"}
         amount={formatCurrency(esperado)}
       >
         <HeroLine icon="info-outline">

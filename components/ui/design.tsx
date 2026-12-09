@@ -213,6 +213,7 @@ export function ListCard({
   amount,
   badge,
   badgeTone,
+  extraBadge,
   onPress,
   label,
   selected,
@@ -225,6 +226,8 @@ export function ListCard({
   amount?: string;
   badge?: string;
   badgeTone?: Tone;
+  /** Segundo estado bajo el primero (p. ej. "Devuelta" junto a "Pagada"). */
+  extraBadge?: { label: string; tone: Tone };
   onPress?: () => void;
   label?: string;
   /** Opción seleccionable: muestra un radio en lugar de la flecha de detalle. */
@@ -253,6 +256,7 @@ export function ListCard({
       <View style={{ alignItems: 'flex-end', gap: 6 }}>
         {amount ? <Text style={{ color: c.text, fontSize: 16, fontWeight: '800' }}>{amount}</Text> : null}
         {badge ? <Badge label={badge} tone={badgeTone} /> : null}
+        {extraBadge ? <Badge label={extraBadge.label} tone={extraBadge.tone} /> : null}
       </View>
       {selectable ? (
         <MaterialIcons

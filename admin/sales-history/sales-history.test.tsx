@@ -11,6 +11,7 @@ import { render, waitFor } from '@/test-utils/renderer';
 import {
   errorAnulacion,
   esAdministrador,
+  devolucionVentaLabel,
   estadoVentaLabel,
   fetchVentaDetalle,
   fetchVentaPorNumero,
@@ -141,6 +142,11 @@ describe('adapters del historial de ventas', () => {
     expect(estadoVentaLabel({ estado: 'cancelada', esCredito: true })).toBe('Anulada');
     expect(estadoVentaLabel({ estado: 'pendiente', esCredito: true })).toBe('Crédito');
     expect(estadoVentaLabel({ estado: 'pagada' })).toBe('Pagada');
+    // Devoluciones: un segundo estado; una anulada no lo lleva.
+    expect(devolucionVentaLabel({ estado: 'pagada', devolucion: 'total' })).toBe('Devuelta');
+    expect(devolucionVentaLabel({ estado: 'pagada', devolucion: 'parcial' })).toBe('Devolución parcial');
+    expect(devolucionVentaLabel({ estado: 'pagada', devolucion: 'ninguna' })).toBeNull();
+    expect(devolucionVentaLabel({ estado: 'cancelada', devolucion: 'total' })).toBeNull();
   });
 
   it('administrador por código de rol y permiso de anular', () => {

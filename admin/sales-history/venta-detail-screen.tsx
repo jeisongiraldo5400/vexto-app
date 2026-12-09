@@ -19,6 +19,7 @@ import { useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
 
 import {
+  devolucionVentaLabel,
   estadoVentaLabel,
   metodosPagoTexto,
   puedeAnularVentas,
@@ -83,8 +84,8 @@ function VentaDetail({ venta: v }: { venta: VentaDetalle }) {
         eyebrow={`Factura ${v.numeroFactura}`}
         title={anulada ? "Venta anulada" : "Total de la venta"}
         amount={formatCurrency(v.total)}
-        badge={estadoVentaLabel(v)}
-        tone={anulada ? "error" : "brand"}
+        badge={[estadoVentaLabel(v), devolucionVentaLabel(v)].filter((b): b is string => !!b)}
+        tone={anulada || devolucionVentaLabel(v) ? "error" : "brand"}
       >
         <HeroLine icon="event">{formatFechaHora(v.fecha)}</HeroLine>
         <HeroLine icon="payments">{metodosPagoTexto(v)}</HeroLine>

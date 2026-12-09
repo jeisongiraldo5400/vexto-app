@@ -21,6 +21,7 @@ import {
   crearMovimientoCaja,
   entregarCaja,
   fetchCajaActual,
+  fetchCajaGeneral,
   fetchCajasAbiertas,
   fetchCajaAlertas,
   fetchCajaCategorias,
@@ -132,10 +133,9 @@ export function useAbrirCajaForm() {
   const [esPrincipal, setEsPrincipalState] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const baseNum = parseMonto(base);
+  // Vacía: abre en $0 (o la caja general con el saldo de su último cierre).
   const error =
-    base.trim() === ""
-      ? "Indica la base inicial (usa 0 si abres sin efectivo)."
-      : !Number.isFinite(baseNum)
+    base.trim() !== "" && !Number.isFinite(baseNum)
         ? "Base inicial inválida."
         : observaciones.trim().length > 500
           ? "Las observaciones admiten máximo 500 caracteres."
@@ -146,7 +146,7 @@ export function useAbrirCajaForm() {
     setServerError(null);
     try {
       return await abrirCaja({
-        baseInicial: baseNum,
+        ...(base.trim() === "" ? {} : { baseInicial: baseNum }),
         ...(almacenId ? { almacenId } : {}),
         ...(observaciones.trim() ? { observaciones: observaciones.trim() } : {}),
         ...(esPrincipal ? { esPrincipal: true } : {}),
@@ -298,7 +298,7 @@ export function useCajaAlertasQuery() {
  * monto y, si no fue en efectivo, el medio. Un retiro en efectivo mayor a lo que
  * hay en el cajón (`CAJA_EFECTIVO_INSUFICIENTE`) se explica en el formulario.
  */
-export function useMovimientoCajaForm() {
+export function useMovimientoCajaForm(sesionId?: string) {
   const [tipo, setTipoState] = useState<TipoMovimientoManual>("INGRESO");
   const [categoria, setCategoria] = useState("");
   const [amount, setAmount] = useState("");
@@ -338,7 +338,10 @@ export function useMovimientoCajaForm() {
     setServerError(null);
     setRegistrado(null);
     try {
-      const res = await crearMovimientoCaja(evaluacion.payload);
+      const res = await crearMovimientoCaja({
+        ...evaluacion.payload,
+        ...(sesionId ? { sesionId } : {}),
+      });
       setAmount("");
       setMotivo("");
       setCategoria("");
@@ -415,13 +418,21 @@ export function useCerrarCajaForm(sesionId: string, esperado: number) {
     observaciones,
   });
 
-  /** Devuelve la caja cerrada, o `null` si el backend rechazó el arqueo. */
-  const submit = async (): Promise<CajaSesionConResumen | null> => {
+  /**
+   * Devuelve la caja cerrada (o con el cierre por confirmar), o `null` si el backend rechazó
+   * el arqueo. `entregarACajaGeneral`: lo contado pasa a la caja general.
+   */
+  const submit = async (
+    opciones: { entregarACajaGeneral?: boolean } = {},
+  ): Promise<CajaSesionConResumen | null> => {
     if (!evaluacion.payload)
       throw new Error(evaluacion.error ?? "Arqueo inválido");
     setServerError(null);
     try {
-      return await cerrarCaja(sesionId, evaluacion.payload);
+      return await cerrarCaja(sesionId, {
+        ...evaluacion.payload,
+        ...(opciones.entregarACajaGeneral ? { entregarACajaGeneral: true } : {}),
+      });
     } catch (e) {
       if (e instanceof ApiError && e.code && ERRORES_DE_ARQUEO.has(e.code)) {
         setServerError(
@@ -448,3 +459,30 @@ export function useCerrarCajaForm(sesionId: string, esperado: number) {
   };
 }
 export type CerrarCajaForm = ReturnType<typeof useCerrarCajaForm>;
+
+/** Caja general: donde reposa el efectivo del negocio. Solo la ve el administrador. */
+export function useCajaGeneralQuery() {
+  const empresaId = useAuthStore((s) => s.empresaId);
+  const user = useAuthStore((s) => s.user);
+  const enabled = useSessionQueryEnabled();
+  return useQuery({
+    queryKey: [...CAJA_QUERY_KEY, empresaId, "general"],
+    queryFn: fetchCajaGeneral,
+    enabled: enabled && esAdministrador(user) && cajaHabilitada(user),
+    staleTime: 0,
+  });
+}
+
+/** Cierres de empleados que esperan la confirmación del administrador. */
+export function useCierresPorConfirmarQuery() {
+  const empresaId = useAuthStore((s) => s.empresaId);
+  const user = useAuthStore((s) => s.user);
+  const enabled = useSessionQueryEnabled();
+  return useQuery({
+    queryKey: [...CAJA_QUERY_KEY, empresaId, "por-confirmar"],
+    queryFn: () => fetchCajaSesiones({ estado: "POR_CONFIRMAR" }, 1),
+    enabled:
+      enabled && esAdministrador(user) && canAccess(user, "caja", "caja:aprobar"),
+    staleTime: 0,
+  });
+}

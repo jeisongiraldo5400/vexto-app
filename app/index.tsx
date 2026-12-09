@@ -27,5 +27,6 @@ export default function Index() {
     return <Redirect href="/(auth)/select-empresa" />;
   }
 
-  return <Redirect href="/(app)/(tabs)/venta" />;
+  // Al abrir la app se entra al inicio (resumen del día), no directo al POS.
+  return <Redirect href="/(app)/(tabs)/inicio" />;
 }
