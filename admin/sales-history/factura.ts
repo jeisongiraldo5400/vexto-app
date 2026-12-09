@@ -7,6 +7,7 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 
 import {
+  devolucionVentaLabel,
   estadoVentaLabel,
   metodosPagoTexto,
   type VentaDetalle,
@@ -38,7 +39,10 @@ export function buildFacturaHtml({ empresa, venta: v }: FacturaData): string {
     row("Cliente", v.clienteNombre || "Sin cliente"),
     row("Vendedor", v.usuarioNombre || "—"),
     ...(v.almacenNombre ? [row("Almacén", v.almacenNombre)] : []),
-    row("Estado", estadoVentaLabel(v)),
+    row(
+      "Estado",
+      [estadoVentaLabel(v), devolucionVentaLabel(v)].filter(Boolean).join(" · "),
+    ),
   ];
 
   const items = v.items

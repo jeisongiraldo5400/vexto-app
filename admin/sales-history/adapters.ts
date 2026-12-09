@@ -49,7 +49,11 @@ export type Venta = {
   creditoId?: string | null;
   saldoPendiente?: number | null;
   estadoCredito?: string | null;
+  /** Devoluciones del cliente sobre la venta (no cambian `estado`). */
+  devolucion: DevolucionVenta;
 };
+
+export type DevolucionVenta = "ninguna" | "parcial" | "total";
 
 /** Pago de `PagoResponseDto` (solo los campos que usa la app). */
 export type PagoVenta = {
@@ -106,6 +110,8 @@ export function toVenta(raw: Record<string, unknown>): Venta {
         )
       : [],
     saldoPendiente: numOrNull(r.saldoPendiente),
+    devolucion:
+      r.devolucion === "parcial" || r.devolucion === "total" ? r.devolucion : "ninguna",
   };
 }
 
@@ -136,6 +142,19 @@ export const ESTADO_VENTA_LABEL: Record<string, string> = {
   cancelada: "Anulada",
   separado: "Separado",
 };
+
+/**
+ * Estado de devolución visible ("Devuelta" / "Devolución parcial"), o null. Una venta
+ * anulada ya se ve como "Anulada" y no lo lleva.
+ */
+export function devolucionVentaLabel(
+  v: Pick<Venta, "estado" | "devolucion">,
+): string | null {
+  if (v.estado === "cancelada") return null;
+  if (v.devolucion === "total") return "Devuelta";
+  if (v.devolucion === "parcial") return "Devolución parcial";
+  return null;
+}
 
 /** Estado visible: una venta a crédito no anulada se muestra como "Crédito". */
 export function estadoVentaLabel(
