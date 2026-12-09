@@ -34,7 +34,7 @@ describe('app/index (arranque)', () => {
     signInAs(makeUser([], []), { needsCompanyPick: true });
     expect(redirectOf(render(<Index />))).toBe('/(auth)/select-empresa');
     signInAs(makeUser([], []));
-    expect(redirectOf(render(<Index />))).toBe('/(app)/(tabs)/venta');
+    expect(redirectOf(render(<Index />))).toBe('/(app)/(tabs)/inicio');
   });
 });
 

@@ -27,7 +27,9 @@ import {
   CAJA_INVALIDATE,
   puedeEntregarEfectivo,
   useCajaActualQuery,
+  useCierresPorConfirmarQuery,
 } from "./hooks";
+import { esAdministrador } from "@/admin/sales-history/adapters";
 import { mensajeErrorAnularEgreso } from "./movimiento";
 
 /** Anula un gasto o compra de la caja con un mensaje claro si el backend lo rechaza. */
@@ -47,11 +49,34 @@ export function CajaScreen() {
   const can = (p: string) => canAccess(user, "caja", p);
   const q = useCajaActualQuery();
   const { busy, run } = useActionRunner(CAJA_INVALIDATE);
+  const admin = esAdministrador(user);
+  const pendientes = useCierresPorConfirmarQuery().data?.sesiones.length ?? 0;
   const historial = (
-    <ActionButton
-      label="Historial de cajas"
-      onPress={() => router.push("/(app)/caja/historial" as Href)}
-    />
+    <>
+      {admin ? (
+        <View style={{ flexDirection: "row", gap: Spacing.sm }}>
+          <View style={{ flex: 1 }}>
+            <ActionButton
+              label="Caja general"
+              icon="account-balance"
+              onPress={() => router.push("/(app)/caja/general" as Href)}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <ActionButton
+              label={pendientes ? `Por confirmar (${pendientes})` : "Por confirmar"}
+              icon="fact-check"
+              variant={pendientes ? "primary" : "outline"}
+              onPress={() => router.push("/(app)/caja/por-confirmar" as Href)}
+            />
+          </View>
+        </View>
+      ) : null}
+      <ActionButton
+        label="Historial de cajas"
+        onPress={() => router.push("/(app)/caja/historial" as Href)}
+      />
+    </>
   );
 
   if (!q.data)
@@ -69,7 +94,19 @@ export function CajaScreen() {
       </Screen>
     );
 
-  const { sesion, resumen } = q.data;
+  const { sesion, resumen, cierrePendiente } = q.data;
+  if (cierrePendiente)
+    return (
+      <Screen>
+        <Title subtitle="Tu cierre está esperando al administrador.">Caja</Title>
+        <Aviso tone="info" icon="hourglass-top" title="Cierre por confirmar">
+          <AvisoTexto>
+            {`Contaste ${formatCurrency(cierrePendiente.sesion.efectivoContado ?? 0)}. Cuando el administrador lo confirme podrás abrir una caja nueva; si lo rechaza, tu caja vuelve a abrirse.`}
+          </AvisoTexto>
+        </Aviso>
+        {historial}
+      </Screen>
+    );
   if (!sesion || !resumen)
     return (
       <Screen>
@@ -93,6 +130,15 @@ export function CajaScreen() {
   return (
     <Screen>
       <Title subtitle="Arqueo en vivo de tu turno.">Caja</Title>
+      {sesion.motivoRechazo ? (
+        <Aviso
+          tone="warning"
+          icon="report"
+          title={`${sesion.rechazadaPorNombre ?? "El administrador"} rechazó tu cierre`}
+        >
+          <AvisoTexto>{`${sesion.motivoRechazo}. Revisa el efectivo y ciérrala de nuevo.`}</AvisoTexto>
+        </Aviso>
+      ) : null}
       <AlertasCaja />
       <BalanceResumenCard />
       <HeroCard

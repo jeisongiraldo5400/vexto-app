@@ -247,60 +247,35 @@ describe("pantalla Entregar efectivo", () => {
   });
 });
 
-describe("caja principal", () => {
-  it("un administrador puede abrirla como principal", async () => {
+describe("apertura de caja y caja general", () => {
+  it("abre en $0 con un toque, sin pedir base ni ofrecer caja principal", async () => {
     signInAs(makeUser(CAJA_TODOS, ["caja"], ADMIN));
     actual = { sesion: null, resumen: null };
     const view = render(withQuery(<CajaScreen />));
-    await waitFor(() => view.getByText("Recibe el efectivo que entregan las demás cajas"));
-    view.changeText({ placeholder: "Base inicial" }, "0");
-    view.fire(view.getByProps({ accessibilityLabel: "Caja principal" }), "onValueChange", true);
+    await waitFor(() => view.getByText("Base inicial (opcional)"));
+    expect(view.queryByText("Recibe el efectivo que entregan las demás cajas")).toBeNull();
     view.press(view.queryAllByText("Abrir caja").at(-1)!);
-    expect(lastAlert()[1]).toBe("¿Abrir tu caja principal con una base de $0?");
-    confirmLast();
     await waitFor(() =>
       expect(apiFetch).toHaveBeenCalledWith("caja/abrir", {
         method: "POST",
-        body: { baseInicial: 0, almacenId: "a1", esPrincipal: true },
+        body: { almacenId: "a1" },
       }),
     );
   });
 
-  it("CAJA_PRINCIPAL_YA_ABIERTA se muestra en el formulario", async () => {
+  it("el administrador ve los accesos a la caja general y a los cierres por confirmar", async () => {
     signInAs(makeUser(CAJA_TODOS, ["caja"], ADMIN));
-    actual = { sesion: null, resumen: null };
     const view = render(withQuery(<CajaScreen />));
-    await waitFor(() => view.getByText("Recibe el efectivo que entregan las demás cajas"));
-    view.changeText({ placeholder: "Base inicial" }, "0");
-    view.fire(view.getByProps({ accessibilityLabel: "Caja principal" }), "onValueChange", true);
-    apiFetch.mockRejectedValueOnce(
-      new ApiError(409, "Ya hay una caja principal abierta (Carlos Admin). Ciérrala o abre una caja normal.", {
-        code: "CAJA_PRINCIPAL_YA_ABIERTA",
-      }),
-    );
-    view.press(view.queryAllByText("Abrir caja").at(-1)!);
-    confirmLast();
-    await waitFor(() =>
-      view.getByText("Ya hay una caja principal abierta (Carlos Admin). Ciérrala o abre una caja normal."),
-    );
-    expect(lastAlert()[0]).not.toBe("No se pudo completar");
+    await waitFor(() => view.getByText("Caja general"));
+    view.press("Caja general");
+    expect(router.push).toHaveBeenLastCalledWith("/(app)/caja/general");
   });
 
-  it("un cajero no ve la opción de caja principal", async () => {
+  it("un cajero no ve la caja general", async () => {
     signInAs(makeUser(CAJA_TODOS, ["caja"], { rol: { id: "r2", codigo: "cajero", nombre: "Cajero" } }));
-    actual = { sesion: null, resumen: null };
     const view = render(withQuery(<CajaScreen />));
-    await waitFor(() => view.getByText("Base inicial"));
-    expect(view.queryByText("Caja principal")).toBeNull();
-    view.changeText({ placeholder: "Base inicial" }, "0");
-    view.press(view.queryAllByText("Abrir caja").at(-1)!);
-    confirmLast();
-    await waitFor(() =>
-      expect(apiFetch).toHaveBeenCalledWith("caja/abrir", {
-        method: "POST",
-        body: { baseInicial: 0, almacenId: "a1" },
-      }),
-    );
+    await waitFor(() => view.getByText("Caja abierta · Ana Pérez"));
+    expect(view.queryByText("Caja general")).toBeNull();
   });
 
   it("insignia en la caja abierta, el historial y el detalle", async () => {
@@ -361,8 +336,31 @@ describe("movimientos de una entrega entre cajas", () => {
   });
 });
 
+describe("cierre hacia la caja general", () => {
+  it("por defecto pasa lo contado a la caja general", async () => {
+    const view = render(withQuery(<CajaCerrarScreen />));
+    await waitFor(() => view.getByText("Pasar el efectivo contado a la caja general"));
+    expect(view.queryByText("Entregar el efectivo a otra caja antes de cerrar")).toBeNull();
+    view.press(view.queryAllByText("Cerrar caja").at(-1)!);
+    confirmLast();
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith("caja/sesiones/s1/cerrar", {
+        method: "POST",
+        body: { efectivoContado: 520000, entregarACajaGeneral: true },
+      }),
+    );
+  });
+});
+
 describe("cierre con entrega previa", () => {
+  // Con caja general, lo contado pasa allá por defecto: para entregar a otra caja se apaga.
   const activarEntrega = async (view: ReturnType<typeof render>) => {
+    await waitFor(() => view.getByText("Pasar el efectivo contado a la caja general"));
+    view.fire(
+      view.getByProps({ accessibilityLabel: "Pasar el efectivo contado a la caja general" }),
+      "onValueChange",
+      false,
+    );
     view.fire(
       view.getByProps({ accessibilityLabel: "Entregar el efectivo a otra caja antes de cerrar" }),
       "onValueChange",
@@ -373,8 +371,6 @@ describe("cierre con entrega previa", () => {
 
   it("entrega primero y cierra con el contado que queda", async () => {
     const view = render(withQuery(<CajaCerrarScreen />));
-    await waitFor(() => view.getByText("Entregar el efectivo a otra caja antes de cerrar"));
-    expect(apiFetch).not.toHaveBeenCalledWith("caja/sesiones/abiertas");
     await activarEntrega(view);
     view.getByText("Se entregarán $520.000 a la caja de Carlos Admin y la caja quedará con $0");
     expect(view.getByProps({ placeholder: "Efectivo contado" }).props.value).toBe("0");
@@ -398,7 +394,6 @@ describe("cierre con entrega previa", () => {
 
   it("si la entrega falla no cierra y muestra el error", async () => {
     const view = render(withQuery(<CajaCerrarScreen />));
-    await waitFor(() => view.getByText("Entregar el efectivo a otra caja antes de cerrar"));
     await activarEntrega(view);
     apiFetch.mockRejectedValueOnce(
       new ApiError(400, "x", { code: "CAJA_EFECTIVO_INSUFICIENTE", details: { disponible: 400000 } }),
@@ -412,7 +407,6 @@ describe("cierre con entrega previa", () => {
 
   it("un error inesperado de la entrega tampoco cierra", async () => {
     const view = render(withQuery(<CajaCerrarScreen />));
-    await waitFor(() => view.getByText("Entregar el efectivo a otra caja antes de cerrar"));
     await activarEntrega(view);
     apiFetch.mockRejectedValueOnce(new Error("Sin conexión"));
     view.press("Entregar y cerrar caja");
@@ -423,7 +417,6 @@ describe("cierre con entrega previa", () => {
 
   it("si la entrega salió y el cierre falla, no se vuelve a entregar", async () => {
     const view = render(withQuery(<CajaCerrarScreen />));
-    await waitFor(() => view.getByText("Entregar el efectivo a otra caja antes de cerrar"));
     await activarEntrega(view);
     view.changeText({ placeholder: "Monto a entregar" }, "500.000");
     apiFetch.mockImplementationOnce(async () => ({
@@ -447,7 +440,9 @@ describe("cierre con entrega previa", () => {
   it("sin otra caja abierta no deja cerrar con la entrega activa", async () => {
     abiertas = [cajasAbiertas[1]];
     const view = render(withQuery(<CajaCerrarScreen />));
+    // Sin caja general no se ofrece pasar el efectivo allá.
     await waitFor(() => view.getByText("Entregar el efectivo a otra caja antes de cerrar"));
+    expect(view.queryByText("Pasar el efectivo contado a la caja general")).toBeNull();
     view.fire(
       view.getByProps({ accessibilityLabel: "Entregar el efectivo a otra caja antes de cerrar" }),
       "onValueChange",

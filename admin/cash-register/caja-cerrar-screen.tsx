@@ -29,6 +29,7 @@ import {
 } from "./hooks";
 import { Aviso, AvisoTexto } from "./components/aviso";
 import { DiferenciaBox } from "./components/diferencia-box";
+import { SwitchRow } from "./components/switch-row";
 import {
   EntregaAntesDeCerrar,
   type EntregaRealizada,
@@ -85,7 +86,13 @@ function CerrarCaja({
   // Entrega opcional a otra caja (p. ej. la principal) antes del cierre.
   const [entregar, setEntregarState] = useState(false);
   const [realizada, setRealizada] = useState<EntregaRealizada | null>(null);
-  const abiertas = useCajasAbiertasQuery(entregar);
+  // Se consultan siempre: dicen si hay caja general a la cual pasar el efectivo.
+  const abiertas = useCajasAbiertasQuery(true);
+  const general =
+    (abiertas.data ?? []).find((c) => c.esPrincipal && c.id !== sesion.id) ?? null;
+  // Con caja general, lo contado pasa allá al cerrar (o al confirmarse el cierre).
+  const [aGeneralElegido, setAGeneral] = useState<boolean | null>(null);
+  const aGeneral = !!general && !realizada && (aGeneralElegido ?? true);
   const destinos = destinosEntrega(abiertas.data ?? [], sesion.id);
   const entregaForm = useEntregaForm(sesion.id, esperadoActual, destinos);
   const pendiente = entregar && !realizada;
@@ -117,6 +124,7 @@ function CerrarCaja({
   /** Primero la entrega (si se pidió) y solo si salió bien, el cierre. */
   const cerrar = async () => {
     let cerrada = false;
+    let porConfirmar = false;
     const ok = await run(async () => {
       if (pendiente) {
         const res = await entregaForm.submit();
@@ -127,9 +135,14 @@ function CerrarCaja({
           esperado: res.resumen.efectivo.esperado,
         });
       }
-      cerrada = (await form.submit()) !== null;
+      const res = await form.submit({
+        entregarACajaGeneral: aGeneral && !pendiente,
+      });
+      cerrada = res !== null;
+      porConfirmar = res?.sesion.estado === "POR_CONFIRMAR";
     });
-    if (ok && cerrada)
+    if (ok && cerrada && porConfirmar) router.replace("/(app)/caja" as Href);
+    else if (ok && cerrada)
       router.replace(`/(app)/caja/${sesion.id}?cerrada=1` as Href);
   };
 
@@ -182,7 +195,20 @@ function CerrarCaja({
         />
       </SectionCard>
 
-      {puedeEntregarEfectivo(user) ? (
+      {general && !realizada ? (
+        <SwitchRow
+          icon="account-balance"
+          label="Pasar el efectivo contado a la caja general"
+          hint="Si tu empresa exige confirmar los cierres, pasa cuando el administrador lo confirme."
+          value={aGeneral}
+          onChange={(v) => {
+            setAGeneral(v);
+            if (v) setEntregar(false);
+          }}
+        />
+      ) : null}
+
+      {puedeEntregarEfectivo(user) && !aGeneral ? (
         <EntregaAntesDeCerrar
           activo={entregar}
           onActivo={setEntregar}

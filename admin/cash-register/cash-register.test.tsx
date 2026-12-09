@@ -123,7 +123,7 @@ beforeEach(() => {
 
 describe("adapters de caja", () => {
   it("sesión actual: null sin caja y normaliza montos decimales", async () => {
-    expect(await fetchCajaActual()).toEqual({ sesion: null, resumen: null });
+    expect(await fetchCajaActual()).toEqual({ sesion: null, resumen: null, cierrePendiente: null });
     actual = {
       sesion: sesionAbierta,
       resumen: {
@@ -214,22 +214,19 @@ describe("adapters de categorías, alertas y movimientos", () => {
 });
 
 describe("pantalla de caja", () => {
-  it("sin caja abierta: abre con base, almacén predeterminado y observaciones", async () => {
+  it("sin caja abierta: abre con base opcional, almacén predeterminado y observaciones", async () => {
     const view = render(withQuery(<CajaScreen />));
     await waitFor(() => view.getByText("Almacén: Principal"));
+    // Sin base se puede abrir (en $0).
     expect(view.isDisabled(view.queryAllByText("Abrir caja").at(-1)!)).toBe(
-      true,
+      false,
     );
-    view.changeText({ placeholder: "Base inicial" }, "100.000");
+    view.changeText({ placeholder: "Base inicial (opcional)" }, "100.000");
     view.changeText(
       { placeholder: "Observaciones (opcional)" },
       " Turno mañana ",
     );
     view.press(view.queryAllByText("Abrir caja").at(-1)!);
-    expect(vi.mocked(Alert.alert).mock.calls.at(-1)![1]).toBe(
-      "¿Abrir tu caja con una base de $100.000?",
-    );
-    confirmLast();
     await waitFor(() =>
       expect(apiFetch).toHaveBeenCalledWith("caja/abrir", {
         method: "POST",

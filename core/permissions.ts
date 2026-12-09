@@ -52,6 +52,9 @@ export function canOpenPath(user: AuthUser | null, path: string) {
   const [first, second, third] = segments(path);
   // Caja: opt-in por empresa. El cierre exige `caja:cerrar`; entregar efectivo a otra
   // caja, `caja:movimientos` o `caja:cerrar`; el resto, cualquier permiso.
+  // Caja general y cierres por confirmar: solo el administrador.
+  if (first === "caja" && (second === "general" || second === "por-confirmar"))
+    return esRolAdministrador(user) && canAccess(user, "caja", ...CAJA_PERMISOS);
   if (first === "caja")
     return canAccess(
       user,

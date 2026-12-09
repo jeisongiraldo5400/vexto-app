@@ -33,8 +33,8 @@ const AYUDA: Record<TipoMovimientoManual, string> = {
 };
 
 /** Entrada o salida manual de dinero de la caja abierta (en efectivo por defecto). */
-export function MovimientoForm() {
-  const form = useMovimientoCajaForm();
+export function MovimientoForm({ sesionId, title }: { sesionId?: string; title?: string } = {}) {
+  const form = useMovimientoCajaForm(sesionId);
   const metodos = useMetodosCaja();
   const categorias = useCajaCategoriasQuery(form.tipo);
   const { busy, run } = useActionRunner(CAJA_INVALIDATE);
@@ -57,7 +57,7 @@ export function MovimientoForm() {
 
   return (
     <SectionCard
-      title="Registrar ingreso, gasto o retiro"
+      title={title ?? "Registrar ingreso, gasto o retiro"}
       icon="add-circle-outline"
     >
       <Chips options={TIPOS} value={form.tipo} onChange={form.setTipo} />

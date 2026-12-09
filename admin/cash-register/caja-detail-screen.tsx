@@ -27,6 +27,7 @@ import {
 } from "./adapters";
 import { etiquetaDiferencia } from "./cierre";
 import { AjustarCierreForm } from "./components/ajustar-cierre-form";
+import { ConfirmarCierre } from "./components/confirmar-cierre";
 import { Aviso, AvisoTexto } from "./components/aviso";
 import { CAJA_PRINCIPAL_LABEL } from "./components/caja-principal-badge";
 import { DiferenciaBox, tonoDiferencia } from "./components/diferencia-box";
@@ -72,8 +73,12 @@ function CajaDetail({
   const abierta = s.estado === "ABIERTA";
   const forzado = !!s.cerradaPor && s.cerradaPor !== s.usuarioId;
   // Cerrar la caja de otro cajero exige además `caja:ver` (cierre forzado).
+  // La caja general no se cierra: guarda el efectivo del negocio.
   const puedeCerrar =
-    abierta && can("caja:cerrar") && (propia || can("caja:ver"));
+    abierta &&
+    !s.esPrincipal &&
+    can("caja:cerrar") &&
+    (propia || can("caja:ver"));
 
   const esperado = s.efectivoEsperado ?? resumen.efectivo.esperado;
 
@@ -191,7 +196,7 @@ function CajaDetail({
         </SectionCard>
       ) : null}
 
-      {!abierta && can("caja:aprobar") ? (
+      {!abierta && s.estado !== "POR_CONFIRMAR" && can("caja:aprobar") ? (
         <SectionCard title="Ajuste del cierre" icon="tune">
           {ajustando ? (
             <AjustarCierreForm
@@ -206,6 +211,10 @@ function CajaDetail({
             />
           )}
         </SectionCard>
+      ) : null}
+
+      {s.estado === "POR_CONFIRMAR" && can("caja:aprobar") ? (
+        <ConfirmarCierre sesion={s} onListo={() => router.back()} />
       ) : null}
 
       {s.estado === "CERRADA" && can("caja:aprobar") ? (
