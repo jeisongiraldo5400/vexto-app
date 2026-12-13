@@ -1,4 +1,6 @@
 import { ListCard } from '@/components/ui/design';
+import { Radius } from '@/constants/theme';
+import { Image } from 'expo-image';
 import { formatCurrency } from '@/core/format';
 import { memo } from 'react';
 
@@ -30,6 +32,16 @@ export const ProductRow = memo(function ProductRow({
   return (
     <ListCard
       icon="inventory-2"
+      leading={
+        p.imagenUrl ? (
+          <Image
+            source={{ uri: p.imagenUrl }}
+            accessibilityLabel={`Foto de ${p.nombre}`}
+            style={{ width: 42, height: 42, borderRadius: Radius.sm, backgroundColor: '#fff' }}
+            contentFit="contain"
+          />
+        ) : undefined
+      }
       tone={estado?.tone === 'error' ? 'neutral' : 'brand'}
       title={p.nombre}
       subtitle={codigosDe(p)}

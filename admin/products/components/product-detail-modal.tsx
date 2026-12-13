@@ -1,13 +1,16 @@
+import { useAuthStore } from '@/admin/auth/store/auth-store';
 import { HeroCard, HeroLine, InfoRow, SectionCard, Divider } from '@/components/ui/design';
 import { Line, useThemeColors } from '@/components/ui/kit';
 import { Radius, Spacing } from '@/constants/theme';
 import { formatCurrency, formatNumber } from '@/core/format';
+import { canAccess } from '@/core/permissions';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ProductoCatalogo } from '../adapters/products.adapter';
 import { stockEstado } from '../adapters/stock-estado';
+import { ProductPhotosSection } from './product-photos-section';
 
 /** Ficha del producto (tocado en la lista o encontrado con el escáner). */
 export function ProductDetailModal({
@@ -26,6 +29,9 @@ export function ProductDetailModal({
 }) {
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
+  const user = useAuthStore((s) => s.user);
+  // Foto: el backend exige `productos:editar` para subir, borrar o reordenar.
+  const puedeEditarFotos = canAccess(user, 'inventario', 'productos:editar');
   const estado = p && disponible !== undefined ? stockEstado(disponible, p.stockMinimo) : null;
   return (
     <Modal visible={!!p} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
@@ -65,6 +71,8 @@ export function ProductDetailModal({
               {p.codigo ? <HeroLine icon="tag">{`Código ${p.codigo}`}</HeroLine> : null}
               {p.codigoBarras ? <HeroLine icon="qr-code-2">{`Código de barras ${p.codigoBarras}`}</HeroLine> : null}
             </HeroCard>
+
+            <ProductPhotosSection key={p.id} productoId={p.id} canEdit={puedeEditarFotos} />
 
             <SectionCard title="Inventario" icon="warehouse">
               {estado && disponible !== undefined ? (

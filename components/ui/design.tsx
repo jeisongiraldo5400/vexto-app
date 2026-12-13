@@ -217,6 +217,7 @@ export function ListCard({
   onPress,
   label,
   selected,
+  leading,
 }: {
   icon?: IconName;
   tone?: Tone;
@@ -232,12 +233,14 @@ export function ListCard({
   label?: string;
   /** Opción seleccionable: muestra un radio en lugar de la flecha de detalle. */
   selected?: boolean;
+  /** Reemplaza el ícono (p. ej. la foto del producto). */
+  leading?: ReactNode;
 }) {
   const selectable = selected !== undefined;
   const c = useC();
   const body = (
     <>
-      {icon ? <IconTile icon={icon} tone={tone} size={42} /> : null}
+      {leading ?? (icon ? <IconTile icon={icon} tone={tone} size={42} /> : null)}
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }} numberOfLines={1}>
           {title}

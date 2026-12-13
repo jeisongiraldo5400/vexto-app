@@ -47,6 +47,7 @@ vi.mock('expo-camera', () => ({
   CameraView: 'CameraView',
   useCameraPermissions: () => [{ granted: true }, vi.fn(async () => ({ granted: true }))],
 }));
+vi.mock('expo-image', () => ({ Image: 'ExpoImage' }));
 vi.mock('expo-print', () => ({
   printAsync: vi.fn(async () => {}),
   printToFileAsync: vi.fn(async () => ({ uri: 'file:///tmp/cierre.pdf', numberOfPages: 1 })),

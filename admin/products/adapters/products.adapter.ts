@@ -38,6 +38,8 @@ export type ProductoCatalogo = Producto & {
   stockMinimo?: number | null;
   descripcion?: string | null;
   categoria?: { id: string; nombre: string } | null;
+  /** URL de la foto principal (la primera de `/productos/:id/imagenes`). */
+  imagenUrl?: string | null;
 };
 
 export type ProductosPagina = { productos: ProductoCatalogo[]; total: number; pagina: number };
